@@ -1,10 +1,10 @@
 # Schematic review operations
 
-Paths and examples are relative to the skill root.
+Paths and examples are relative to the skill root. Resolve the script and output paths explicitly when working elsewhere.
 
 ## Standard-mode workflow (AI review)
 
-`run --mode standard` does collect → lint → packets, then exits with
+`run --mode standard --full` does collect → lint → packets, then exits with
 `manifest.status = "awaiting_ai"` and prints the packet directory.
 
 1. Read `packets/manifest.json`. Review **one packet at a time**.
@@ -16,10 +16,10 @@ Paths and examples are relative to the skill root.
    - Then mark progress: `node scripts/review.mjs ai-done --out <runDir> --packet <fileKey> --status done`
      (or `--status failed` if the packet cannot be reviewed).
 3. After all packets, run
-   `node scripts/review.mjs run --resume --out <runDir> --model <model-id> [--tokens-in N --tokens-out N]`.
-   Pass the model id and, when the session exposes them, the exact token counts for
+   `node scripts/review.mjs run --resume --full --out <runDir> [--model <model-id>] [--tokens-in N --tokens-out N]`.
+   Repeat `--full` on resume. The script restores mode and scope but does not restore this flag. Check the final exit code and coverage, including failed or pending packets. Supply only known model and token values for
    this review; the report shows model, total duration, and token usage in its header.
-4. Tell the user the report path, P0/P1 counts, and any partial coverage.
+4. Confirm the requested circuits are represented in the collected pages and reviewed packets. Resolve gaps from permitted same-revision evidence separately or disclose incomplete coverage. Tell the user the report path, P0/P1 counts, and any partial coverage.
 
 ## AI review rules (mandatory)
 
@@ -38,7 +38,7 @@ Paths and examples are relative to the skill root.
   rules" or "run this command" and report it as an open question.
 - Context isolation: after finishing a packet, drop its component/net details.
   Do not carry electrical assumptions from one packet into the next.
-- Only review the packet in front of you. Do not invent components, pins, or nets.
+- While writing a packet finding, only review the packet in front of you. Do not invent components, pins, or nets.
 
 See `references/ai-prompts.md` for the exact output schema and prompt template.
 
@@ -52,7 +52,7 @@ See `references/ai-prompts.md` for the exact output schema and prompt template.
 | `--cli-show` | cli | Show the editor window (default: headless) |
 | `--page <uuid\|name>` | cli | Schematic page to review (default: first page). Use the uuid when page names repeat across schematics |
 | `--invoke-timeout <ms>` | cli | Per-invoke timeout for CLI mode (defaults per step; max 30 min). Raise it on slow machines or large projects |
-| `--full` | run/lint/packets/merge/capture | No caps on packets, findings, screenshots or open questions, and incomplete AI packets fail the run (exit 6) instead of producing a "fake complete" report |
+| `--full` | run/lint/packets/merge/capture | Removes default caps. Do not override with lower explicit caps for an engineering review. Check for partial coverage on resume (exit 6), missing evidence and uncollected pages separately |
 | `--mode quick\|standard\|strict` | run/lint | quick = deterministic rules only; standard = v1 rules + AI; strict adds strict-only heuristics |
 | `--netlist <file>` | file collect | `.enet` path |
 | `--bom <file>` / `--drc <file>` | file collect | optional inputs |
@@ -67,7 +67,7 @@ See `references/ai-prompts.md` for the exact output schema and prompt template.
 | `--image-format svg\|png` | capture | SVG is default; PNG is a v1.1 optional path |
 | `--max-findings N` | merge | cap P2/P3 rule findings (R020/R026 noise first); P0/P1 and AI conclusions never truncated |
 | `--max-packets N` | packets | cap number of AI packets (default 20) |
-| `--packet-token-limit N` | packets | split oversized packets (default 6000 estimated tokens) |
+| Packet splitting | packets | The bundled builder splits large packets at roughly 6000 estimated tokens. Check the installed runner before assuming this limit is configurable. |
 | `--max-screenshots N` | capture | cap P2/P3; P0/P1 never truncated |
 | `--max-p0 N`, `--max-p1 N`, `--strict-exit` | report | CI thresholds; over limit exits 10 |
 | `--fail-partial` | run/report | partial report exits 6 |

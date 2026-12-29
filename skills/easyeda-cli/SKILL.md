@@ -1,26 +1,16 @@
 ---
 name: easyeda-cli
 description: >-
-  Drive EasyEDA Pro (overseas edition; mainland: JLCEDA Pro / 嘉立创EDA专业版)
-  through its built-in CLI. Use when asked to operate the editor from a
-  terminal or script: detect the installed client (Windows, macOS or Linux),
-  read/write schematic data through the fast, async Source APIs (PCB source is
-  alpha) and await completion before reading derived results, create or modify
-  .eprj3 projects, export netlist/BOM/Gerber/STEP/screenshot, or query the
-  editor API and design-file format via the `doc` command family.
-  Trigger on: "easyeda-pro", "lceda-pro", "EasyEDA CLI", "EDA CLI",
-  "命令行操作嘉立创EDA", "命令行驱动EDA", "CLI", "Source API".
-  This skill may lag behind API changes; always confirm current usage via the
-  installed client's `--help` and `doc` output.
-  Scope: THIS skill = driving the editor via the CLI executable.
-  In-editor JS / extension development / WebSocket bridge → easyeda-api skill;
-  offline .eprj3 construction without the client → easyeda-eprj3 skill;
-  generating EasyEDA format data → easyeda-format skill.
+  通过嘉立创 EDA 专业版 / EasyEDA Pro 的 lceda-pro 或 easyeda-pro CLI 检测客户端、查询 API、
+  管理会话、按指定范围读写工程或导出网表、BOM、Gerber 等。适用于明确的编辑器操作和 Source API 任务。
+  电路设计由 EasyBoard 对应阶段统筹，独立网表审查使用 easyeda-schematic-review。
 ---
 
 # EasyEDA Pro CLI (Command-Line Client)
 
-**默认精简。** 查询、导出、诊断和文档维护不触发电路评审。设计写入核对实际变化和本阶段验收项，常规改动复用未变依据，电源或接口变化做专项核算，高压、大电流、高速与精密模拟等关键路径做深度检查。只在用户要求时做全面评审。精简不省安装识别、权限、目标确认、等待、结果回读和会话清理。
+**按操作范围执行。** 查询、单纯导出、诊断和文档维护不触发设计写入。直接用 CLI 改电路、布局或铜线同样遵守[阶段验收](../easyboard/references/engineering-rules.md#cli-与验收)和[独立评审](../easyboard/references/design-review.md)。已由上层流程组织同轮评审时复用，不重复派遣。
+
+每轮设计写入前核对原始需求、同版基线、拟改对象与保留范围，派遣电气子 Agent 预审。写入后等待保存并回读实际差异，核对适用的网表、有效 DRC、警告、实际图页或铜层。派遣电气、验证及涉及 PCB 时的 PCB 子 Agent 独立复审，处理确认缺陷并复核。缺派遣能力时同范围分角色自查，标明「待独立评审」。无 EasyBoard 时使用等效原生证据，关键证据缺失时不能判通过。高风险或余量不明的路径须核依据、最坏工况、限值、实际值、余量和实测缺口。
 
 This skill teaches an AI agent to drive the EasyEDA Pro desktop client through
 its built-in command-line client. **Command names, options, and APIs change
@@ -90,9 +80,7 @@ bash <skill-dir>/scripts/detect-easyeda-cli.sh
 powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\detect-easyeda-cli.ps1"
 ```
 
-`<skill-dir>` is the directory containing `SKILL.md`. The default install
-location is `~/.claude/skills/easyeda-cli` (Windows:
-`C:\Users\<user>\.claude\skills\easyeda-cli`).
+`<skill-dir>` is the actual directory containing this `SKILL.md`. Resolve scripts relative to it regardless of which agent loaded the skill.
 
 The detector leaves the editor and project untouched. It prints JSON by default; add `--text`
 for a human-readable summary. Options:
@@ -380,7 +368,7 @@ return res.value;
 
 新选或替换芯片时，优先成熟可行的国产方案。用立创 C 编号核对型号、符号和封装，自购优先淘宝。普通绘图不要求查询商城价格和库存。尊重指定料号，纯绘图和查询操作不触发换料。
 
-**贴片电阻、电容默认优先使用 0603（英制，公制 1608）。** 用户明确指定封装时按指定封装执行。选型和替换时核对阻值或容量、耐压、功耗、直流偏压下的有效容量及焊盘尺寸。若 0603 无法满足实际电气或装配要求，先说明原因并与用户确认替代封装。局部修改保留范围外的现有器件。
+**贴片电阻、电容默认优先使用 0603（英制，公制 1608）。** 用户指定封装仍须核对适用性，冲突时暂停该项并说明。选型和替换时核对阻值或容量、耐压、功耗、直流偏压下的有效容量及焊盘尺寸。若 0603 无法满足实际电气或装配要求，说明原因并在未获授权时确认替代封装。局部修改保留范围外的现有器件。
 
 ## Schematic layout defaults
 
@@ -390,11 +378,11 @@ return res.value;
 2. Allow room for part numbers, net labels, wires, borders and the title block. Optimize wrapping and grouping before splitting across A4 sheets. Keep each loop together and verify cross-sheet connectivity. Do not increase the paper size automatically.
 3. After the final write, check the saved frame dimensions and rendered page. Changing only the displayed page-size text is insufficient. For a partial edit, do not run a full-page generator that rearranges unrelated objects.
 
-**原理图默认 A4 横向、单页分区。** 新设计和整页重绘没有固定模板时，在生成规格时显式写入 `"schematic": {"layout": "zones", "sheetSize": "A4"}`。按信号流填写 `blocks`，从左到右、从上到下排列，统一蓝灰分区标题栏，编号、中文功能名和主器件型号分级。器件对齐网格并统一留白，网络标签优先水平，设计备注统一放在分区左下角。先调整分组和换行，仍拥挤则按功能拆为多张 A4。不要自动换成 A3、A2 或缩字硬塞。用户明确指定的纸型和已有固定模板优先，局部修改保持原图页。
+**原理图默认 A4 横向、单页分区。** 新设计和整页重绘无指定纸型或固定模板时，使用支持对应字段的 EasyBoard 后端须显式写入 `"schematic": {"layout": "zones", "sheetSize": "A4"}`。按电源入口与保护 → 电源转换，再按输入 → 调理 → 主控或处理 → 输出与负载填写 `blocks`，从左到右、从上到下排列，统一蓝灰分区标题栏，编号、中文功能名和主器件型号分级。器件对齐网格并统一留白，网络标签优先水平，设计备注统一放在分区左下角。先调整分组和换行，仍拥挤则按功能拆为多张 A4。不要自动换成 A3、A2 或缩字硬塞。用户明确指定的纸型和已有固定模板优先，局部修改保持原图页。
 
 相邻同区同网地脚及并排去耦的同网地端优先共用短地线，地符号置于下方。远端就近独立标地，不跨区拉地线，不合并不同地网。对照成图与网表复核，说明不支持的样式。配合 EasyBoard 时遵循其 `references/layout-rules.md` 中的“原理图排版六项规范”。
 
-使用 EasyBoard 时按[工程约束](../easyboard/references/engineering-rules.md#分级评审)中的分级评审和对应阶段执行，未安装时按本节直接操作。仅维护 Skill 时不启动客户端。局部改动先核实命令影响范围，避免全页或整板重建。报告 DRC 结果时写清检查对象、启用的规则和已知豁免，无法读取的范围标为未知。电气余量和实测性能需单独给出证据。
+同一工程同时只允许一个写入者。EasyBoard 管理的会话由它自行回收，先结束当前操作再切换工具。仅维护 Skill 时不启动客户端。局部改动先核实命令影响范围，避免全页或整板重建。报告 DRC 结果时写清检查对象、启用的规则和已知豁免，无法读取的范围标为未知。电气余量和实测性能需单独给出证据。
 
 ## Read only the relevant operation
 
@@ -428,9 +416,9 @@ Use [CLI operation details](references/cli-operations.md) by heading. Read the a
    `SYS_FileSystem.getProjectsPaths()`; never write outside them.
 8. **Announce long operations** to the user before running them, and raise
    `--timeout` for long `invoke` calls (maximum `86400000` ms).
-9. **Close sessions you created** with `session close --session <id> --destroy`
+9. **Close only sessions created directly by this CLI task** with `session close --session <id> --destroy`
    when done, so editor windows do not pile up. Never close or abort a session
-   with `origin:user`.
+   with `origin:user`. Leave EasyBoard-managed, borrowed and unidentified sessions untouched.
 10. **GUI-only steps belong to the user.** If a step requires interaction with
     the client UI, stop and ask the user.
 11. **Never run `stop`, `session abort`, or `activate` without an explicit user
