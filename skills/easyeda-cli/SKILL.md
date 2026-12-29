@@ -12,6 +12,8 @@ description: >-
 
 每轮设计写入前核对原始需求、同版基线、拟改对象与保留范围，派遣电气子 Agent 预审。写入后等待保存并回读实际差异，核对适用的网表、有效 DRC、警告、实际图页或铜层。派遣电气、验证及涉及 PCB 时的 PCB 子 Agent 独立复审，处理确认缺陷并复核。缺派遣能力时同范围分角色自查，标明「待独立评审」。无 EasyBoard 时使用等效原生证据，关键证据缺失时不能判通过。高风险或余量不明的路径须核依据、最坏工况、限值、实际值、余量和实测缺口。
 
+**原生补绘。** 原理图按[排版补充](../easyboard/references/layout-rules.md#原理图排版补充)核实图形填充和电气接点。PCB 按[自主布线](../easyboard/references/routing-guide.md#自主布线)读取焊盘、层、网络、障碍和保留铜。核对本机文档后，分组创建真实线段和过孔，回读实际对象。只做局部补线时不用全局自动布线。作业超时先核状态和持久化结果，确认前禁止重复提交。不得臆造参数、绕过会话隔离或直接改同步中的工程文件。
+
 This skill teaches an AI agent to drive the EasyEDA Pro desktop client through
 its built-in command-line client. **Command names, options, and APIs change
 between client versions.** The authoritative source is always the `--help`
