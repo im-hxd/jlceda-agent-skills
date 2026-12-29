@@ -32,6 +32,9 @@ netlist review, or provides an `.enet` file. If the user provides a `.net`
 
 ## Review depth
 
+给新手先说明实际检查的图页、发现数量和覆盖缺口。若模式允许读取明细，优先解释可能导致接反、无法启动、无法下载或器件受损的项，给位号、影响和修正建议。遵守快查及隐私模式的读取限制。规则快查没有报告错误时，也不推断整板可打样。
+
+
 Use this tool for requested schematic or netlist reviews. Do not start a separate HTML review for routine drawing, layout, routing or Skill edits. Choose the mode **before** collection and pass it explicitly.
 
 - Default for a routine check with no identified risks is `--mode quick`. Report the path, severity counts and coverage limits. This is rules-only screening. It cannot clear engineering risks.

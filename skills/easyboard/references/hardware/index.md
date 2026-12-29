@@ -1,7 +1,7 @@
 # 硬件知识库（索引）
 
 设计时需要回答「为什么、多大、怎么核对」时查阅：选拓扑和器件、核算降额、布局关键回路、安规与 EMC、量产前验证，以及 MCU / 物联网小板的接口与上电。
-只读与当前任务相关的那一份。能用程序算的数先用 `easyboard calc`（见下表），不要心算；给用户的结论里写出条目编号（如 CMP-03），便于核对。
+只读与当前任务相关的那一份。能用程序算的数先用 `easyboard calc`（见下表），不要心算；仅在专项依据、异常定位或用户需要时给出条目编号，先用通俗语言说明结论。
 
 | 场景 | 读 | 程序 |
 | --- | --- | --- |
@@ -23,6 +23,7 @@
 | 板级热设计：结温估算、θJA 与铜面积、散热过孔、外壳内温升、热测量、无源件温升 | [thermal.md](thermal.md)（THM） | `circuit power`、电源树结温 |
 | 可制造性与下单：封装选择、基础库 / 扩展库、钢网与盘中孔、丝印、坐标文件、拼板与 Mark 点、测试点、机械配合、BOM | [manufacturing.md](manufacturing.md)（DFM） | `easyboard common --basic` |
 | 连接器方案：电源入口（USB-C / Micro-USB / DC 座 / 端子）、调试下载（SWD 1×4、ARM 10 针）、排针排母、Qwiic、PH / XH 线缆、额定值与装配 | [connectors.md](connectors.md)（CON） | `easyboard common J`、`easyboard parts --search` |
+| USB 缩颈与支路、Flash、TVS、Buck 反馈及分流器取样 | [公开 PCB 与选型案例](../routing-cases.md) | `easyboard trace-span`（分段） |
 | 什么时候按高速处理：边沿与临界长度、回流路径、受控阻抗、端接、差分对、串扰、扩展高速接口所需资料 | [signal-integrity.md](signal-integrity.md)（SIG） | — |
 
 ## 依据标注
@@ -111,7 +112,7 @@
 | QFN 裸焊盘的钢网按焊盘 1:1 开 | 分块开窗，锡膏覆盖约 50–70 %；1:1 锡量过多，器件浮起、周边引脚开路 | DFM-03 |
 | 过孔可以直接打在贴片焊盘上 | 普通过孔优先移出。散热孔与盘中孔按封装和实际生产工艺验收 | DFM-03 |
 | 时钟只有几 MHz，不用考虑信号完整性 | 看边沿不看频率：`Lcrit = v·tr/k`（k = 3–6），1 ns 边沿在 FR-4 上的临界长度只有约 2.5–5 cm | SIG-01 |
-| 两层板也能做 50 Ω 阻抗控制 | 嘉立创双面板不管控阻抗；1.6 mm 两层板的 50 Ω 微带线约 2.8 mm 宽；要控阻抗上四层或用共面结构 | SIG-03 |
-| 串联端接电阻放在接收端附近 | 放在驱动端引脚旁，`Rs = Z0 − Rout` | SIG-04 |
+| 计算器得到 50 Ω 就有板厂阻抗保证 | 几何估算与制造承诺分开，确认生产叠层、实际下单服务、测试条件及公差 | SIG-03 |
+| 所有线路都可套用同一串阻 | 点对点源端匹配时靠近驱动端，先核内置端接、传输方向与芯片厂指定值 | SIG-04 |
 
 <!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
