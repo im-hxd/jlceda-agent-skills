@@ -2,7 +2,7 @@
 
 本仓库提供六个中文 Skill，可供支持 `SKILL.md` 的 AI 工具使用。绘图依赖 EasyBoard 和嘉立创 EDA 专业版内置 CLI。适用于 MCU 控制板、传感器板、电源及接口小板，支持从需求生成整板，也可以只处理原理图、布局、布线或网表审查。
 
-[AI 安装](#让-ai-帮你安装) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
+[AI 安装](#让-ai-帮你安装) · [按任务调用](#按任务调用) · [评审与交付](#评审与交付) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
 
 > 感谢 [@gjjjjjjjjjy](https://github.com/gjjjjjjjjjy) 开源 [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard)，以及 EasyEDA 团队提供的 [CLI Skill](https://github.com/easyeda/easyeda-cli-skill) 和 [原理图审查工具](https://github.com/easyeda/easyeda-schematic-review-skill)。本仓库由 [@im-hxd](https://github.com/im-hxd) 维护，主要定制了选型、排版、布局布线和独立评审规则。
 
@@ -37,9 +37,13 @@
 | [`easyboard-layout`](skills/easyboard-layout/SKILL.md) | 锁定板框、安装孔和接插件，优化两路采样前端，检查端子操作空间。 |
 | [`easyboard-route`](skills/easyboard-route/SKILL.md) | 保留摆位和其余手工铜，只调整 U3 的反馈线，复核 SW 节点及回流。 |
 | [`easyeda-cli`](skills/easyeda-cli/SKILL.md) | 检查本机 CLI 版本，列出指定工程的板和图页，不写入。 |
-| [`easyeda-schematic-review`](skills/easyeda-schematic-review/SKILL.md) | 只读检查 `design.enet`，汇总严重问题数量和检查范围。 |
+| [`easyeda-schematic-review`](skills/easyeda-schematic-review/SKILL.md) | 离线审查 `design.enet`，重点核对供电、启动脚和接口电平。完整检查，只汇报关键问题和证据缺口。 |
 
-**已有工程**　先备份，说明工程名、板名、目标位号或网络，以及需要保留的对象。EasyBoard 的 `--relayout` 可能清除手工走线、过孔和覆铜。局部修改应先确认命令的实际写入范围，无法限定时需说明影响。单阶段任务不自动推进后续阶段。
+**修改已有工程时**，请指明工程、板名、目标位号或网络，以及需要保留的对象。写入前保留可恢复的版本，保存后回读实际差异。
+
+- 只改原理图时保留原图框，列出待同步到 PCB 的变化。只做布局时停在布局阶段。只做布线时保留板框和器件位置。
+- 局部改线不调用全网 `reroute` 或整阶段 `build`。没有 `spec.json` 时，可用原生工程和变更清单核对。工具无法限定写入范围时，先说明影响并暂停相关写入。
+- `--relayout` 可能清除手工走线、过孔和覆铜，仅用于已授权的整板或布局重排。
 
 ## 默认设计规则
 
@@ -52,9 +56,27 @@
 
 ## 评审与交付
 
-实际设计每轮写入前由电气子 Agent 预审，写入后根据同版网表和实际铜层，由电气、验证及适用的 PCB 角色独立复审。默认精简汇报，局部改动只追受影响的路径。宿主不支持派遣时，注明待独立评审。
+**默认简报，检查深度按风险决定。** 例如，只改一个反馈电阻，也要核算输出电压和下游器件余量。要求“只说重点”不会减少检查项或独立评审角色。
 
-网表快查、PCB DRC 和样机验证分别给出结论。打样文件按需导出，核对同版 Gerber、钻孔及适用的 BOM、贴片坐标和不装件。不会自动提交订单。
+| [评审等级](skills/easyboard/references/engineering-rules.md#分级评审) | 典型场景 | 核查内容 |
+| --- | --- | --- |
+| 常规 | 成熟电路、排版、一般布局布线 | 完成本阶段全部适用检查，核对实际图页、网表、布局或最终铜层及相应规则。 |
+| 专项 | 电源转换、工业接口、关键换料、余量不明 | 追加手册核对与最坏工况计算，追查受影响的上下游和相邻网络。 |
+| 深度 | 高压、大电流、高热、高速、精密模拟、安全相关设计 | 进一步核查故障状态、跨模块影响和验证缺口。 |
+
+专项和深度评审的关键设计应能回答六个问题。依据是什么？最坏工况是什么？允许限值是多少？实际设计值是多少？还剩多少余量？哪些结论需要实测？
+
+### 设计写入与独立复审
+
+整板、单阶段、原生 CLI 局改和返修遵循同一流程。每轮写入前由电气子 Agent 预审。保存并回读后，电气和验证子 Agent 分别复审同版证据，涉及 PCB 时再由 PCB 子 Agent 核查实物布局或铜层。发现缺陷后按原工况复核修订结果。
+
+宿主无法派遣子 Agent 时，主 Agent 按缺失角色逐项自查，标明原因和**待独立评审**。项目要求独立签核时，未完成签核不得放行。
+
+### 只读网表审查
+
+默认使用 `--mode standard --full`，逐包完成工程审查，续跑时保留 `--full`。离线 `.enet` 也能做工程分析。明确要求规则快查、只统计数量或限制 AI 读取时，使用 `--mode quick` 或 `--no-ai`。报告注明实际覆盖的图页、网络和未核实项。
+
+网表审查、PCB DRC 和样机实测分别给出结论。打样文件按需导出，核对同版 Gerber、钻孔及适用的 BOM、贴片坐标和不装件。不会自动提交订单。
 
 [评审分工](skills/easyboard/references/design-review.md) · [首版打样检查](skills/easyboard/references/first-board.md) · [关键回路复核](skills/easyboard/references/physical-review.md) · [硬件参考索引](skills/easyboard/references/hardware/index.md)
 
@@ -97,7 +119,7 @@
 
 </details>
 
-**更新**　在仓库目录执行 `git pull --ff-only`，对比本地定制后重新复制相关 Skill。上游工具若重装了同名 Skill，请确认实际加载的版本。
+**更新**　在仓库目录执行 `git pull --ff-only`，对比并备份本地定制后，同步更新六个 Skill 并重新加载，避免入口和共享规则版本不一致。上游工具若重装了同名 Skill，请确认实际加载的版本。
 
 **兼容性**　本仓库包含 Skill 文档和配套脚本，不含 EasyBoard Python 后端。`schematic.sheetSize`、图形样式和局部编辑能力取决于所装版本，交付以保存后的图框、网表及 PCB 回读为准。
 
