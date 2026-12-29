@@ -1,6 +1,6 @@
 # PCB CLI Skill · 嘉立创 EDA 专业版
 
-面向 Codex 的六个中文 Skill，基于 EasyBoard 和嘉立创 EDA 专业版内置 CLI。适用于 MCU 控制板、传感器板、电源及接口小板，支持从需求生成整板，也可以只处理原理图、布局、布线或网表审查。
+本仓库提供六个中文 Skill，可供支持 `SKILL.md` 的 AI 工具使用。绘图依赖 EasyBoard 和嘉立创 EDA 专业版内置 CLI。适用于 MCU 控制板、传感器板、电源及接口小板，支持从需求生成整板，也可以只处理原理图、布局、布线或网表审查。
 
 [AI 安装](#让-ai-帮你安装) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
 
@@ -8,36 +8,38 @@
 
 ## 让 AI 帮你安装
 
-复制下面这段话，发给能操作你电脑的 Codex 或其他 AI 助手。
+复制下面这段话，发给你正在用的 AI 助手。
 
 ```text
-请帮我把 https://github.com/im-hxd/pcb_cli_skill 里的 6 个 Skill 安装到本机 Codex。
+请为我当前使用的 AI 工具安装 https://github.com/im-hxd/pcb_cli_skill 里的 6 个 Skill。
 
-从 main 分支下载仓库，把 skills/ 下的 6 个目录完整、并列地复制到 $CODEX_HOME/skills/。
-如果没有设置 CODEX_HOME，就用 ~/.codex/skills/。保留各目录里的脚本和参考文件。
-遇到同名 Skill，内容相同就跳过，有差异就先说明，等我确认后再备份并替换。不要改动其他 Skill。
+先确认当前工具支持的 Skill 格式、安装方式和作用范围。优先安装到当前用户，无法确定目标工具时先问我。
+如果你不能操作本机，或工具不支持直接安装，请给出适合我当前环境的手动步骤或按需读取 SKILL.md 的方法。
 
-安装后检查每个目录的 SKILL.md，告诉我安装位置、结果和如何加载。
-顺便检查绘图用的 EasyBoard 和嘉立创 EDA 专业版 CLI，以及离线网表审查用的 Node.js 18+。
-缺少依赖时给出安装建议即可，不要额外安装软件或修改 EDA 工程。
+能直接安装时，从 main 分支的 skills/ 安装全部 6 个目录，保留脚本、参考文件和相对路径。
+同名且内容相同的跳过。有差异时先说明，经我确认后再备份替换。不要改动其他 Skill 或 EDA 工程。
+
+完成后告诉我安装位置、识别结果和重新加载方法，给一个调用示例。无法验证的请标明。
+检查绘图所需的 EasyBoard 和嘉立创 EDA 专业版 CLI，以及离线网表审查所需的 Node.js 18+。
+缺少依赖时只给安装建议。
 ```
-
-安装完成后，重启 Codex 并新建会话。依赖说明和手动安装步骤见[安装与更新](#安装与更新)。
 
 ## 按任务调用
 
-在 Codex 中用 `$技能名` 指定入口。修改已有工程时，建议带上工程名、板名、目标位号或网络，以及需要保留的对象。
+按工具支持的方式选择下表中的 Skill，或直接描述任务。若工具只能读取文件，可将仓库加入工作区，并参考这个例子。
+
+> 请读取 `skills/easyboard-layout/SKILL.md` 和它引用的布局规则，根据我提供的 PCB 分层截图检查去耦电容和回流路径。只列问题和需要补充的资料。
 
 | 入口 | 示例 |
 | --- | --- |
-| [`$easyboard`](skills/easyboard/SKILL.md) | 设计一块双层 RS-485 转接板，USB-C 仅供电，3.3 V UART，120 Ω 终端可选，预留收发方向控制。 |
-| [`$easyboard-schematic`](skills/easyboard-schematic/SKILL.md) | 只改电源输入保护，保留位号和 A4 分区，列出待同步到 PCB 的变更。 |
-| [`$easyboard-layout`](skills/easyboard-layout/SKILL.md) | 锁定板框、安装孔和接插件，优化两路采样前端，检查端子操作空间。 |
-| [`$easyboard-route`](skills/easyboard-route/SKILL.md) | 保留摆位和其余手工铜，只调整 U3 的反馈线，复核 SW 节点及回流。 |
-| [`$easyeda-cli`](skills/easyeda-cli/SKILL.md) | 检查本机 CLI 版本，列出指定工程的板和图页，不写入。 |
-| [`$easyeda-schematic-review`](skills/easyeda-schematic-review/SKILL.md) | 只读检查 `design.enet`，汇总严重问题数量和检查范围。 |
+| [`easyboard`](skills/easyboard/SKILL.md) | 设计一块双层 RS-485 转接板，USB-C 仅供电，3.3 V UART，120 Ω 终端可选，预留收发方向控制。 |
+| [`easyboard-schematic`](skills/easyboard-schematic/SKILL.md) | 只改电源输入保护，保留位号和 A4 分区，列出待同步到 PCB 的变更。 |
+| [`easyboard-layout`](skills/easyboard-layout/SKILL.md) | 锁定板框、安装孔和接插件，优化两路采样前端，检查端子操作空间。 |
+| [`easyboard-route`](skills/easyboard-route/SKILL.md) | 保留摆位和其余手工铜，只调整 U3 的反馈线，复核 SW 节点及回流。 |
+| [`easyeda-cli`](skills/easyeda-cli/SKILL.md) | 检查本机 CLI 版本，列出指定工程的板和图页，不写入。 |
+| [`easyeda-schematic-review`](skills/easyeda-schematic-review/SKILL.md) | 只读检查 `design.enet`，汇总严重问题数量和检查范围。 |
 
-**已有工程**　先备份。EasyBoard 的 `--relayout` 可能清除手工走线、过孔和覆铜。局部修改应先确认命令的实际写入范围，无法限定时需说明影响。单阶段任务不自动推进后续阶段。
+**已有工程**　先备份，说明工程名、板名、目标位号或网络，以及需要保留的对象。EasyBoard 的 `--relayout` 可能清除手工走线、过孔和覆铜。局部修改应先确认命令的实际写入范围，无法限定时需说明影响。单阶段任务不自动推进后续阶段。
 
 ## 默认设计规则
 
@@ -58,12 +60,13 @@
 
 ## 安装与更新
 
-- **设计与绘图**　安装带 CLI 的嘉立创 EDA 专业版，按 [EasyBoard 上游说明](https://github.com/gjjjjjjjjjy/easyboard#快速上手) 安装命令行程序，确保 Codex 会话能找到 `easyboard`。同名 Skill 使用本仓库版本。
+- **设计与绘图**　安装带 CLI 的嘉立创 EDA 专业版，按 [EasyBoard 上游说明](https://github.com/gjjjjjjjjjy/easyboard#快速上手) 安装命令行程序，确保 AI 助手能在运行环境中调用 `easyboard`。同名 Skill 使用本仓库版本。
 - **离线网表审查**　需要 Node.js 18+ 和嘉立创格式的 `.enet` 文件。
-- **安装目录**　将本仓库 `skills/` 下的六个目录并列复制到 `$CODEX_HOME/skills/`，默认是 `~/.codex/skills/`。重启 Codex 后新建会话。
+- **手动安装**　按当前工具的说明导入 `skills/` 下的六个 Skill。支持目录安装时，将六个子目录并列放入工具指定的用户级或项目级技能目录，保留各自的 `SKILL.md`、脚本和参考文件。重新加载后检查技能列表。
+- **Codex 示例**　安装到 `$CODEX_HOME/skills/`，默认是 `~/.codex/skills/`。重启 Codex 后新建会话，用 `$easyboard` 等名称调用。
 
 <details>
-<summary>Windows PowerShell 首次安装（需要 Git，遇到同名目录时停止）</summary>
+<summary>Codex 首次安装 · Windows PowerShell（需要 Git，遇到同名目录时停止）</summary>
 
 ```powershell
 & {
