@@ -7,7 +7,7 @@ description: 在嘉立创 EDA 专业版中单独做 PCB 布局、摆放器件、
 
 从同版 spec.json 和现有原理图取得板名、器件与网络。按 [布局规则](../easyboard/references/layout-rules.md) 确定机械边界、插拔空间、关键回路和分区，先离线比较候选。原有板框或器件需要重排时，向用户说明将清除旧板框、布线、过孔、覆铜以及其中的手工内容，取得授权后才追加 `--relayout`。
 
-实际布局遵守[工程约束](../easyboard/references/engineering-rules.md)的“PCB 布局”“CLI 与验收”。先锁定结构和参考面，再排关键回路，最后优化紧凑度、装配面和丝印。仅维护规则时不执行布局流程。 按[相关实例](../easyboard/references/routing-cases.md)在摆位时预留接口泄放、换流与独立采样路径。
+实际布局遵守[工程约束](../easyboard/references/engineering-rules.md)的“PCB 布局”“CLI 与验收”。按[放置顺序](../easyboard/references/layout-rules.md#放置顺序与复核)先锁定结构和参考面，再排密脚区和关键回路。核对重复通道脚序、散热与维修空间，最后优化紧凑度和丝印。仅维护规则时不执行布局流程。 按[相关实例](../easyboard/references/routing-cases.md)在摆位时预留接口泄放、换流与独立采样路径。
 
 默认精简。常规摆位核对极性、净空和回路。电源、接口或热源位置改变时专项查受影响路径。高压、大电流、高速、精密模拟等风险路径按[分级评审](../easyboard/references/engineering-rules.md#分级评审)深入核查。只读相关章节，按实际影响扩大范围。
 
