@@ -2,9 +2,27 @@
 
 面向 Codex 的六个中文 Skill，基于 EasyBoard 和嘉立创 EDA 专业版内置 CLI。适用于 MCU 控制板、传感器板、电源及接口小板，支持从需求生成整板，也可以只处理原理图、布局、布线或网表审查。
 
-[安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
+[AI 安装](#让-ai-帮你安装) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
 
 > 感谢 [@gjjjjjjjjjy](https://github.com/gjjjjjjjjjy) 开源 [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard)，以及 EasyEDA 团队提供的 [CLI Skill](https://github.com/easyeda/easyeda-cli-skill) 和 [原理图审查工具](https://github.com/easyeda/easyeda-schematic-review-skill)。本仓库由 [@im-hxd](https://github.com/im-hxd) 维护，主要定制了选型、排版、布局布线和独立评审规则。
+
+## 让 AI 帮你安装
+
+复制下面这段话，发给能操作你电脑的 Codex 或其他 AI 助手。
+
+```text
+请帮我把 https://github.com/im-hxd/pcb_cli_skill 里的 6 个 Skill 安装到本机 Codex。
+
+从 main 分支下载仓库，把 skills/ 下的 6 个目录完整、并列地复制到 $CODEX_HOME/skills/。
+如果没有设置 CODEX_HOME，就用 ~/.codex/skills/。保留各目录里的脚本和参考文件。
+遇到同名 Skill，内容相同就跳过，有差异就先说明，等我确认后再备份并替换。不要改动其他 Skill。
+
+安装后检查每个目录的 SKILL.md，告诉我安装位置、结果和如何加载。
+顺便检查绘图用的 EasyBoard 和嘉立创 EDA 专业版 CLI，以及离线网表审查用的 Node.js 18+。
+缺少依赖时给出安装建议即可，不要额外安装软件或修改 EDA 工程。
+```
+
+安装完成后，重启 Codex 并新建会话。依赖说明和手动安装步骤见[安装与更新](#安装与更新)。
 
 ## 按任务调用
 
