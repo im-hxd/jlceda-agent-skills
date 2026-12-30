@@ -2,7 +2,7 @@
 
 本仓库提供六个中文 Skill，可供支持 `SKILL.md` 的 AI 工具使用。绘图依赖 EasyBoard 和嘉立创 EDA 专业版内置 CLI。适用于 MCU 控制板、传感器板、电源及接口小板，支持从需求生成整板，也可以只处理原理图、布局、布线或网表审查。
 
-[EBX 增强程序](#ebx-增强程序) · [AI 安装](#让-ai-帮你安装) · [按任务调用](#按任务调用) · [评审与交付](#评审与交付) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
+[AI 安装](#让-ai-帮你安装) · [默认设计规则](#默认设计规则) · [EBX 增强程序](#ebx-增强程序) · [按任务调用](#按任务调用) · [评审与交付](#评审与交付) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
 
 > 感谢 [@gjjjjjjjjjy](https://github.com/gjjjjjjjjjy) 开源 [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard)，以及 EasyEDA 团队提供的 [CLI Skill](https://github.com/easyeda/easyeda-cli-skill) 和 [原理图审查工具](https://github.com/easyeda/easyeda-schematic-review-skill)。本仓库由 [@im-hxd](https://github.com/im-hxd) 维护，主要定制了选型、排版、布局布线和独立评审规则。
 
@@ -26,16 +26,30 @@
 缺少依赖时只给安装建议。
 ```
 
+## 默认设计规则
+
+**未指定层数时，普通低密度新板优先用两层。** 两层无法满足器件扇出、供电或回流要求时，按实际需求增加层数并说明原因。已有板保留已确认的层数和层用途。
+
+| [PCB 层数](skills/easyboard/references/hardware/multilayer.md) | 设计规则 |
+| --- | --- |
+| 两层 | 顶层优先走线，底层尽量保留连续地铜。检查关键线下方的回流路径。 |
+| 四层 | 默认自上而下为 `TOP / GND / PWR / BOTTOM`。L2 保持连续地，L3 按实际电源网和馈电点铺铜。底层关键线避开电源分割。 |
+| 六层、八层 | 仅在密度、供电或信号完整性有明确需求时采用。逐层指定用途，核对信号参考面和换层回流。 |
+
+在 `spec.json` 中用 `board.layers` 指定铜层数，在 [EBX 工单](skills/easyboard/references/ebx.md#铜层和自主布线)中指定物理层序、网络和覆铜区域。保存重开后逐层核对实铜，尤其要确认四层板的 L3 接入了目标电源网。
+
+| 环节 | 主要约束 |
+| --- | --- |
+| [选型](skills/easyboard/references/engineering-rules.md#选型) | 优先成熟、通用的国产方案。贴片阻容优先英制 0603，核对降额和有效容量。立创库用于核对料号、符号和封装，自购优先淘宝，嘉立创贴装另核库别及库存。 |
+| [原理图](skills/easyboard/references/layout-rules.md#原理图排版六项规范) | A4 横向单页分区优先。先排电源入口、保护和转换，再沿输入、调理、主控、输出分区。统一蓝灰标题栏、编号和标注，同区相邻同网地脚优先共用短地线。先调整分组和换行，仍拥挤再按功能拆成多张 A4。 |
+| [PCB 布局](skills/easyboard/references/layout-rules.md#放置顺序与复核) | 先定结构和接口，再放密脚器件及关键外围。重复通道核对针序和极性，兼顾热源、测温位置、探针及返修空间。 |
+| [PCB 布线](skills/easyboard/references/routing-guide.md#普通-mcu-板布线偏好) | 统一用 EBX 自主布线，直线优先，转向用 45° 倒角。先布电源和关键回路，再分组补齐普通网络。受阻时定位未连端点和通道，禁止回退到整板自动布线。 |
+
 ## EBX 增强程序
 
 六个 Skill 共用 [EBX](skills/easyboard/scripts/ebx.py)。**启用一次，之后直接说设计需求即可。** Gemini、Claude、Codex 或普通终端只要调用同一个 `easyboard`，都会经过 [EBX 命令入口](skills/easyboard/scripts/ebx_cli.py)。上游 EasyBoard 继续负责器件库、工程管理和原生接口。
 
-| 任务 | 增强行为 |
-| --- | --- |
-| 原理图排版 | 默认 A4 横向，保留局部直连和功能顺序，比较分区内部与跨区换行。显式指定纸型或每块一页时尊重原要求。 |
-| 标签与审图 | 按字符估算长网名宽度，调整引线和电源符号，逐页汇总冲突。无安全位置时报告引脚。最终 PNG 逐页复核，记录与图像摘要绑定。 |
-| 叠层 | 2、4、6、8 层按物理顺序指定。可用 TOP / GND / PWR / BOTTOM，L3 按真实电源网整层或矩形分区。保存后检查实际填铜网络。 |
-| 自主布线 | 按工单顺序规划网络，支持多端树形连接、换层、平面引出和避障。先离线出候选，超时保留进度，不自动调用整板布线器。 |
+EBX 按符号、引线和标签的几何范围检查排版，最终仍需逐页复核导出图。布线先离线规划，支持多端连接、换层、平面引出和避障。超时保留已生成的候选路径，便于定位未连端点。
 
 ### 一次启用与恢复
 
@@ -58,10 +72,6 @@ easyboard ebx doctor
 | 查料、审查、网表等 | 保留上游解析和输出。增强命令见 `easyboard ebx --help`。 |
 
 **范围与恢复**　接管对使用该启动文件的所有调用者生效。另一个环境的同名命令、`python -m easyboard`、直接调用 Python API 或 EDA 原生 CLI 均不经过此入口。仅复制 Skill 不会改动命令。移动或删除 Skill 前，运行 `python skills/easyboard/scripts/ebx_gate.py uninstall` 恢复原启动器。重装上游后先查 `status`，若原版覆盖入口，再运行 `install`。安装或回读异常时保留备份和错误信息。
-
-**示例需求**
-
-> 新设计先做 A4 分区排版，逐页核对长标签和密脚。四层按 TOP / GND / PWR / BOTTOM 设计，先列出电源分区、馈电点和回流路径。按关键网络优先自主布线，先检查离线方案，保存后复查实际铜层、未连和 DRC。保留独立评审，只汇报关键问题与验证缺口。
 
 [运行命令、工单示例与能力边界](skills/easyboard/references/ebx.md) · [离线回归用例](tests/test_ebx.py)
 
@@ -87,15 +97,6 @@ easyboard ebx doctor
 - 只改原理图时保留原图框，列出待同步到 PCB 的变化。只做布局时停在布局阶段。只做布线时保留板框和器件位置。
 - 局部改线不调用全网 `reroute` 或整阶段 `build`。没有 `spec.json` 时，可用原生工程和变更清单核对。工具无法限定写入范围时，先说明影响并暂停相关写入。
 - `--relayout` 可能清除手工走线、过孔和覆铜，仅用于已授权的整板或布局重排。
-
-## 默认设计规则
-
-| 环节 | 主要约束 |
-| --- | --- |
-| [选型](skills/easyboard/references/engineering-rules.md#选型) | 优先成熟、通用的国产方案。贴片阻容优先英制 0603，核对降额和有效容量。立创库用于核对料号、符号和封装，自购优先淘宝，嘉立创贴装另核库别及库存。 |
-| [原理图](skills/easyboard/references/layout-rules.md#原理图排版六项规范) | A4 横向单页优先。先排电源入口、保护和转换，再沿输入、调理、主控、输出分区。统一蓝灰标题栏、编号和标注，同区相邻同网地脚优先共用短地线。 |
-| [PCB 布局](skills/easyboard/references/layout-rules.md#放置顺序与复核) | 先定结构和接口，再放密脚器件及关键外围。重复通道核对针序和极性，兼顾热源、测温位置、探针及返修空间。 |
-| [PCB 布线](skills/easyboard/references/routing-guide.md#普通-mcu-板布线偏好) | 优先短直和 45° 转角，细长焊盘沿长轴直出。核对去耦完整回路、电源瓶颈和铺铜后孔阵列对回流的影响。按具体网络启用阻抗、等长和端接约束。 |
 
 ## 评审与交付
 
@@ -162,7 +163,7 @@ easyboard ebx doctor
 
 </details>
 
-**更新**　在仓库目录执行 `git pull --ff-only`，对比并备份本地定制后，同步更新六个 Skill 并重新加载，避免入口和共享规则版本不一致。上游工具若重装了同名 Skill，请确认实际加载的版本。
+**更新**　日常绘图只做本地环境检测。需要更新时，在仓库目录执行 `git pull --ff-only`，对比并备份本地定制后，同步更新六个 Skill 并重新加载，避免入口和共享规则版本不一致。上游工具若重装了同名 Skill，请确认实际加载的版本。
 
 **兼容性**　本仓库包含 Skill 文档和独立增强程序，不分发 EasyBoard 后端。升级后先运行 EBX 的 `doctor`，再用安装了 EasyBoard 的解释器在仓库根目录运行 `python -m unittest discover -s tests`。`schematic.sheetSize`、图形样式和局部编辑能力取决于所装版本，交付以保存后的图框、网表及 PCB 回读为准。
 
