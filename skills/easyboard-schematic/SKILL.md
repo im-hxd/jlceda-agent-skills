@@ -5,6 +5,8 @@ description: 在嘉立创 EDA 专业版中单独设计、绘制或修改原理�
 
 # 设计原理图
 
+**[EBX 增强流程](../easyboard/references/ebx.md)**　新建或获准整页重排时使用 EBX 的 `build --stage schematic`。所有页都检查重叠和穿件，逐页看最终 PNG，放大密脚与长标签。失败时修订后重查，不能凭网表通过交付。局部修改不重排。
+
 从需求列出供电、负载、接口与工作状态。按 [规格格式](../easyboard/references/spec-format.md) 选型、核脚、写网络和明确允许悬空的引脚，按信号路径分区。新工程使用明确的工程名，已有工程定位原板，沿用图页和位号。
 
 新选或更换器件时按[选型规则](../easyboard/references/engineering-rules.md#选型)用立创库核对料号和封装，优先成熟通用的国产方案。自购优先淘宝，立创库存不作为绘图条件。满足电气和装配条件的贴片阻容先选 0603，嘉立创贴装时同封装优先基础库。模板中的非 0603 阻容需复核原因，未获授权时确认替代封装。用户指定的封装和料号优先，仍须通过适用性检查。
@@ -25,7 +27,7 @@ description: 在嘉立创 EDA 专业版中单独设计、绘制或修改原理�
 
 1. 按[共用规则](../easyboard/SKILL.md#规则)和[流程](../easyboard/references/board-workflow.md#流程)第 1 步定位工程，只执行本阶段。已有工程按实际路径与板名核实目标，使用规格时填写 `project.name` 和 `project.board`。重试复用原工程。先查同版资料。缺规格时不得猜造或重建，能从原生工程取得等效证据时可按授权用 [CLI](../easyeda-cli/SKILL.md) 局改，跳过第 3 步的整阶段构建，仍执行第 2、4 步。
 2. 每轮设计写入前按[独立评审](../easyboard/references/design-review.md)派遣只读电气子 Agent 预审。使用规格时运行 `easyboard review --spec spec.json --read-symbols`。无规格的原生局改按同文准备等效证据。确认缺陷先处理，派遣受限时按同文补查并标明缺口。
-3. 新建用 `easyboard build spec.json --stage schematic --target new-project --decide agent`。已有板允许整阶段重建时改用 `--target modify`。上游需要改变时列出证据，只改用户指定的阶段。
+3. 新建用 `python <easyboard目录>/scripts/ebx.py build spec.json --stage schematic --target new-project --decide agent`。已有板允许整阶段重建时改用 `--target modify`。上游需要改变时列出证据，只改用户指定的阶段。
 4. 写入后按[阶段验收](../easyboard/references/engineering-rules.md#cli-与验收)核对已保存的原始产物。摘要仅用于定位，有运行目录时可用 `easyboard review <本次运行目录> --spec spec.json` 辅助核对。自动派遣电气、验证子 Agent 分别复审同版原始证据，收齐意见并处理确认缺陷。缺少角色时按同文补查，标明「待独立评审」。局部修订覆盖所有受影响项，范围不清时扩大检查。简报结果、路径、异常和验证缺口，不逐件列通过项。
 
 新工程由编辑器配套建立空 PCB 文档。新建后用本次报告中实际板名填写 `project.board`，供后续原位调用。已有工程只更新原理图。对新建、重排及受影响的图页检查连线、网络名、方向、跨页接口和警告。交付图页、规格或原生变更清单、工程与板名、网表和电气结论。保持 PCB、叠层和下单文件原样，明确标出哪些变化尚待同步。单阶段不自动发版。

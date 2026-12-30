@@ -9,6 +9,8 @@ metadata:
 
 # EasyEDA Schematic Review
 
+**[EBX 增强流程](../easyboard/references/ebx.md)**　同版排版计划可用时，补充 EBX 的只读 `audit`，有最终导出图时逐页核对遮挡。只给 .enet 时标明无法验证排版，照常完成网表审查。此入口不运行构建或写铜。
+
 A read-only schematic review skill for EasyEDA / 嘉立创EDA Pro. It parses the
 exported `.enet` netlist, runs deterministic checks, optionally asks the current agent to
 review prioritized packets, merges and deduplicates findings, crops annotated

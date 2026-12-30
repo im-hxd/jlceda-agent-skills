@@ -8,6 +8,8 @@ description: >-
 
 # EasyEDA Pro CLI (Command-Line Client)
 
+**[EBX 增强流程](../easyboard/references/ebx.md)**　设计任务需要按层回读或增量写铜时，按 EBX 的 `snapshot`、`apply` 和 `verify` 核对板 UUID、实际铜层和保留对象。只读请求不得调用写入、重铺或重建。
+
 **按操作范围执行。** 查询、单纯导出、诊断和文档维护不触发设计写入。直接用 CLI 改电路、布局或铜线同样遵守[阶段验收](../easyboard/references/engineering-rules.md#cli-与验收)和[独立评审](../easyboard/references/design-review.md)。已由上层流程组织同轮评审时复用，不重复派遣。
 
 每轮设计写入前核对原始需求、同版基线、拟改对象与保留范围，派遣电气子 Agent 预审。写入后等待保存并回读实际差异，核对适用的网表、有效 DRC、警告、实际图页或铜层。派遣电气、验证及涉及 PCB 时的 PCB 子 Agent 独立复审，处理确认缺陷并复核。缺派遣能力时同范围分角色自查，标明「待独立评审」。无 EasyBoard 时使用等效原生证据，关键证据缺失时不能判通过。高风险或余量不明的路径须核依据、最坏工况、限值、实际值、余量和实测缺口。

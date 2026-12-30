@@ -18,7 +18,7 @@
 | 硬件计算 | `easyboard calc list`；`calc buck vin=200 vout=100 iout=10 fsw=100k l=100u rds_hs=20m rds_ls=20m tr=25n tf=15n`；`calc derate mosfet-vds rated=650 stress=480`；`calc ecap-life …`；`calc deadtime …`；`calc i2c-pullup vdd=3.3 cb=100p mode=fast`；`calc adc-source bits=12 ts=10u cadc=5p rain=1k` | 占空比、电感纹波与有效值、损耗、效率、降额、电解寿命、死区下限、I²C 上拉范围、ADC 最大源阻抗；数值一律由程序算，不心算（见「硬件知识」） |
 | 检查规格 | `easyboard lint spec.json [--parts parts.json]` | 错误必须改，建议尽量补；给 `--parts`（`easyboard parts --json C… > parts.json`）时同时核对器件降额 D01–D11：电容耐压、二极管、TVS（含钳位电压对同网络器件）、MOSFET、保险丝、稳压器输入与电流、降压电感饱和电流、电阻最坏功耗（上下拉、总线终端）；查不到应力的列为「跳过」并写明原因 |
 | 仿真电源 | `easyboard sim spec.json` | 电压、稳压器余量 / 功耗、LED 电流等几行结果（`build` 也会自动跑） |
-| 跑闭环 | `easyboard build spec.json --stage board --target modify --decide agent`（已有工作板整板改版，其他目标见流程） | 每步一行，最后是十几行摘要（含 `derating` 降额核对一步，不通过只标 ⚠，不阻塞） |
+| 增强构建，布线另按 [EBX](ebx.md) 执行 | `python <easyboard目录>/scripts/ebx.py build spec.json --stage board --target modify --decide agent`（已有工作板整板改版，其他目标见流程） | 每步一行，最后是十几行摘要（含 `derating` 降额核对一步，不通过只标 ⚠，不阻塞） |
 | 看结果 | `easyboard summary [运行目录] [--board 名]` | 同上摘要；失败时列出关键细节 |
 | 备齐评审证据 | `easyboard review --spec spec.json --read-symbols`；`easyboard review <运行目录> --spec spec.json [--release 目录] [--pins 位号 …]` | 草案检查；或读回的悬空脚、实际引脚网络、同版发版来源和原始文件路径 |
 | 看板子现状 | `easyboard boards --project P`、`easyboard inspect --project P --board B` | 板子列表；走线 / 过孔 / 铺铜 / DRC |
@@ -65,8 +65,7 @@
    **电源从入口开始**：每路电源按「入口连接器 → 输入保护 / 输入电容 → 稳压器 → 输出电容 → 负载」组织，稳压器和它的输入、输出电容放进同一个
    block；同一路电源接了不止一个连接器（如 USB 的 5V 又从排针引出）时，写 `netProps.<网>.source` 指明入口。排布据此把稳压器转到
    输入朝入口、输出朝负载（P9），布线先布电源。
-   **先定层数与回流路径**：根据布线密度和接口的参考地要求选择 `board.layers`（2、4、6、8）。四层用 L2/L3 做整板参考地，
-   六层用 L2/L5、八层用 L2/L4/L5/L7 做整板参考地，电源走线或局部铺铜（不做电源平面）；层数取舍、参考面、回流、阻抗与发版核对先读 [多层板硬件资料](hardware/multilayer.md)，程序取值见 [多层板规则](layout-rules.md#多层板规格-boardlayers468)。
+   **先定层数与回流路径**：根据布线密度和接口的参考地要求选择 `board.layers`（2、4、6、8）。把用户指定层用途写进 [EBX 工单](ebx.md)。四层 TOP / GND / PWR / BOTTOM 需指定 L3 电源网与供电入口。原版四层双地默认不能代替已指定的电源平面。层数取舍、参考面、回流、阻抗与发版核对先读 [多层板硬件资料](hardware/multilayer.md)，程序取值见 [多层板规则](layout-rules.md#多层板规格-boardlayers468)。
    层数只能在新建板子时定：已有板子改层数须另获整板范围授权后用 `--target new-board`。六层、八层的电源网络必须写 `currentMa`，内层承载不了的由程序限定走外层。接口有阻抗、等长或换层回流要求时，先核对板厂叠层和器件布线指南，
    把可核对的约束交给设计。Gerber 齐全和 DRC 通过只说明对应检查的结果。
    **先定结构，再排关键回路。** 从外壳和所选封装图确定插口、拨杆、指示窗、安装孔及天线净空。连接器、开关、按键和独立天线按位号识别；

@@ -1,0 +1,77 @@
+# EBX 增强流程
+
+六个 Skill 共用 [ebx.py](../scripts/ebx.py) 和同目录的 `ebxlib/`。命令里的 `ebx.py` 代表该脚本的实际路径。Python 3.10+，优先使用安装 EasyBoard 的解释器。脚本也会尝试从 PATH 的 easyboard 查找相邻 venv，其他安装方式用环境变量 `EBX_PYTHON` 指向对应 Python。运行 `python ebx.py doctor` 核对解释器、上游模块和命令路径。此命令不启动编辑器。上游升级后若接口不兼容，保留失败证据并修复适配，不静默退回默认排版或双地。
+
+只读取所需阶段。已有局部修改不整页重排，也不清板。遵守[独立评审](design-review.md)，每轮设计写入前电气预审，保存后按影响范围独立复审。以下文件名按项目替换，输出路径用新名称。
+
+## 原理图
+
+1. 先核对 `spec.json`、符号及网表。默认显式写 `"schematic":{"layout":"zones","sheetSize":"A4"}`，`blocks` 按信号流排列。已有相同料号的几何时先离线比较分组方案。
+
+```sh
+python ebx.py plan spec.json runs/example/steps/07_symbol_geometry.json plan.json
+python ebx.py audit plan.json
+```
+
+2. 新建或已获准整阶段重绘时用增强构建，示例为新工程，已有工程按授权改目标。仅画原理图用 `--stage schematic`。只改摆位沿用布局 Skill。保留固定模板、手工坐标或局部修改时改用限定范围的原生操作。
+
+```sh
+python ebx.py build spec.json --stage board --target new-project --decide agent
+```
+
+该命令仅在当前进程替换上游排版函数，沿用上游符号、真实直连、写图和网表流程。按连线分组，尝试不同的内部行宽和跨区换行，保留功能顺序。找不到可用位置时分拆过宽分区或调整局部方向，不能缩字硬塞。对有重叠、穿件或缺失几何指标的计划返回非零。整板构建强制追加 `--no-route`，到布局暂停，后续另做布线和交付。上游构建可能在规划前创建工程或图页，失败后先核对实际状态。
+
+3. 对本次运行目录内的实际 `schematic_plan.json` 和最终导出 PNG 进行复审。
+
+```sh
+python ebx.py visual schematic_plan.json schematic_png visual.json
+python ebx.py audit schematic_plan.json --visual visual.json
+```
+
+`visual` 按 `-页名_` 匹配图片，写入路径、摘要和默认未通过的记录。文件名不匹配时，先在独立目录按该命名整理副本。逐页看全图和密脚、长网名、供电标志局部，核实位号、参数、标题与端点。按实际观察写每页 `notes`，通过才设 `ok=true`。图变更后重新取证。无视觉能力时记录待复核。程序检查覆盖范围、内容摘要与复审记录，无法判断复审意见是否正确。文字宽度按字符保守估算，实际字体、型号文本、垂直标签及标题带仍需看最终图。另核对逐脚网表及警告。
+
+## 铜层和自主布线
+
+写入范围为本地工程内指定板的新增线、通孔、矩形覆铜，以及重铺、保存。旧铜不主动删除。重铺会影响全板，严格限定不能重铺时只离线规划。按工程实际要求写独立的 `job.json`，不要向上游规格添加它不认识的字段。
+
+```json
+{
+  "layers": ["TOP", "GND", "PWR", "BOTTOM"],
+  "ground": "GND",
+  "powerNets": ["3V3", "VSYS"],
+  "planes": [
+    {"L": 2, "net": "GND"},
+    {"L": 3, "net": "3V3", "rect": [20,20,980,1480]},
+    {"L": 3, "net": "VSYS", "rect": [1020,20,1980,1480]}
+  ],
+  "grid": 5, "clearance": 8, "edge": 15, "via": [12,24],
+  "seconds": 30, "nodes": 150000,
+  "keepouts": [[100,100,200,200]],
+  "links": [
+    {"net":"VSYS", "pins":["J1.1","U2.1"], "plane":3, "width":32},
+    {"net":"3V3", "pins":["U2.3","U1.2"], "plane":3, "width":20},
+    {"net":"GND", "pins":["J1.2","U1.1"], "plane":2, "width":16},
+    {"net":"RESET", "from":"U1.4", "to":"R1.1", "L":[1], "width":8}
+  ]
+}
+```
+
+示例假定 2000 × 1500 mil 矩形板和示例位号。用本项目实际坐标、源端和负载替换。尺寸全部为 mil，取编辑器绝对坐标，矩形为左下和右上。示例尺寸不构成制板规则。
+
+- 按实物自顶向下填 `layers`，2/4/6/8 层，外层 TOP、BOTTOM，内层 GND、PWR 或 SIGNAL。L 从 1 起，与编辑器层 ID 区分。用户明确要求电源平面时，指定真实电源网和馈电点。专用平面须列出 `planes`，省略 rect 表示板框内缩 edge。不同分区留足间距，避免底层关键线跨分割。板厂压合参数仍由 `board.stackup` 等单独核对。已有错误覆铜必须先在授权范围内单独处理。
+- 先核原理图、摆位、规则和已存铜。新板逐一覆盖电源入口、地、负载、关键信号和普通网络。局改只列授权的未连端点。按 links 顺序求解。普通多端网络可用 `pins` 生成近邻树，指定拓扑用多条 from/to。plane 表示每个焊盘就近打孔连目标层，源和负载都要安排。已有接地孔和通孔焊盘先核实，避免重复打孔。默认只走外层，允许内层 SIGNAL 时用 L 数组明确限定。via 为钻孔、外径。线宽、载流、孔壁、间距、叠层与阻抗由设计者依据实际约束决定。
+- 搜索采用八方向网格，惩罚转弯和换层。按焊盘外框、已有线、过孔及 keepouts 避让。网格需小于最窄焊盘。按实际板形用多个全层矩形覆盖槽孔、禁区、弧线、填充铜、天线和外框缺口。覆铜会受原生禁铺区约束，keepouts 仅供寻路。不能准确表示的结构、控阻差分、等长、盲埋孔和大电流过孔阵列使用专项规划及原生局改，不能当普通网络自动处理。
+
+```sh
+python ebx.py snapshot "path/to/demo.eprj3" Board1 before.json
+python ebx.py route before.json job.json patch.json
+python ebx.py apply "path/to/demo.eprj3" Board1 before.json job.json patch.json archive-01 --write
+python ebx.py stack archive-01/saved.json job.json
+python ebx.py verify archive-01/saved.json job.json patch.json
+```
+
+`snapshot` 打开本地工程读取原生快照。若客户端可能迁移工程且必须保留原件，先用同版副本。仅咨询或只读审查不进入写入步骤。
+
+`route` 离线输出新增图元、已完成和剩余连接。超时或无路时停止并报告首个问题，保留结果供分析。先核对出口、障碍、顺序和层用途，再调整同一工单，禁止降低工艺间距碰运气。检查 patch、现有铜和预审意见后才可写入，离线成功仅代表所列任务找到了候选路径。
+
+`apply` 只适用于独立工程目录和空闲会话，归档用工程外的新目录。先备份目录，再比对板、焊盘、铜线、过孔等快照与重新计算的计划，写入后保存并重新打开，检查层、线、孔和 DRC。写入非事务操作，失败可能已经保存，保留归档、先回读，禁止盲重试。已有同层同网覆铜不自动改形。stack 核对层角色及实际填铜网络，verify 还检查新增线宽、位置和过孔外径。二者不证明平面覆盖、无孤岛或通孔可靠连接。另查 inspect.json、实际铺铜轮廓、未连、参考面、孔径与回流。自定义平面不得套用上游双地的验收或发版假设。按实际需要另行整理丝印、缝合、导出及独立复审。

@@ -2,7 +2,7 @@
 
 本仓库提供六个中文 Skill，可供支持 `SKILL.md` 的 AI 工具使用。绘图依赖 EasyBoard 和嘉立创 EDA 专业版内置 CLI。适用于 MCU 控制板、传感器板、电源及接口小板，支持从需求生成整板，也可以只处理原理图、布局、布线或网表审查。
 
-[AI 安装](#让-ai-帮你安装) · [按任务调用](#按任务调用) · [评审与交付](#评审与交付) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
+[EBX 增强程序](#ebx-增强程序) · [AI 安装](#让-ai-帮你安装) · [按任务调用](#按任务调用) · [评审与交付](#评审与交付) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
 
 > 感谢 [@gjjjjjjjjjy](https://github.com/gjjjjjjjjjy) 开源 [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard)，以及 EasyEDA 团队提供的 [CLI Skill](https://github.com/easyeda/easyeda-cli-skill) 和 [原理图审查工具](https://github.com/easyeda/easyeda-schematic-review-skill)。本仓库由 [@im-hxd](https://github.com/im-hxd) 维护，主要定制了选型、排版、布局布线和独立评审规则。
 
@@ -20,9 +20,36 @@
 同名且内容相同的跳过。有差异时先说明，经我确认后再备份替换。不要改动其他 Skill 或 EDA 工程。
 
 完成后告诉我安装位置、识别结果和重新加载方法，给一个调用示例。无法验证的请标明。
+定位 easyboard/scripts/ebx.py，保留相邻的 ebxlib 目录，用 Python 运行该脚本的 doctor 命令，报告实际解释器和上游模块路径。不要为验证安装而创建或修改 EDA 工程。
 检查绘图所需的 EasyBoard 和嘉立创 EDA 专业版 CLI，以及离线网表审查所需的 Node.js 18+。
 缺少依赖时只给安装建议。
 ```
+
+## EBX 增强程序
+
+六个 Skill 共用 [EBX](skills/easyboard/scripts/ebx.py)。上游 EasyBoard 继续负责器件库、工程管理和原生接口。增强程序独立放在 Skill 目录里，不改上游安装文件，直接运行原版 `easyboard` 仍会使用它原来的策略。
+
+| 任务 | 增强行为 |
+| --- | --- |
+| 原理图排版 | 默认 A4 横向，保留局部直连和功能顺序，比较分区内部与跨区换行。显式指定纸型或每块一页时尊重原要求。 |
+| 标签与审图 | 按字符估算长网名宽度，调整引线和电源符号，逐页汇总冲突。无安全位置时报告引脚。最终 PNG 逐页复核，记录与图像摘要绑定。 |
+| 叠层 | 2、4、6、8 层按物理顺序指定。可用 TOP / GND / PWR / BOTTOM，L3 按真实电源网整层或矩形分区。保存后检查实际填铜网络。 |
+| 自主布线 | 按工单顺序规划网络，支持多端树形连接、换层、平面引出和避障。先离线出候选，超时保留进度，不自动调用整板布线器。 |
+
+**快速检查**　在仓库根目录运行，或将路径换成实际 Skill 目录。使用 Python 3.10+。找不到已安装的 EasyBoard 时，把 `EBX_PYTHON` 设为安装 EasyBoard 的 Python 路径。
+
+```sh
+python skills/easyboard/scripts/ebx.py doctor
+python skills/easyboard/scripts/ebx.py --help
+```
+
+**让 AI 使用增强流程**　可以直接复制这段话。
+
+> 使用已安装的 easyboard 和 EBX。新设计先做 A4 分区排版，逐页核对长标签和密脚。四层按 TOP / GND / PWR / BOTTOM 设计，先列出电源分区、馈电点和回流路径。按关键网络优先自主布线，先检查离线方案，保存后复查实际铜层、未连和 DRC。保留独立评审，只汇报关键问题与验证缺口。
+
+[运行命令、工单示例与能力边界](skills/easyboard/references/ebx.md) · [离线回归用例](tests/test_ebx.py)
+
+`build` 会执行上游工程写入，整板模式停在布局阶段。铜线与覆铜按 `snapshot → route → apply --write → verify` 单独处理。已有错误覆铜不会被静默覆盖。图面估算、候选路径和 DRC 仍需结合真实渲染、平面连续性、时序及载流复核。直接调用上游的自动布线与发版流程前，先确认层用途假设相符。
 
 ## 按任务调用
 
@@ -121,7 +148,7 @@
 
 **更新**　在仓库目录执行 `git pull --ff-only`，对比并备份本地定制后，同步更新六个 Skill 并重新加载，避免入口和共享规则版本不一致。上游工具若重装了同名 Skill，请确认实际加载的版本。
 
-**兼容性**　本仓库包含 Skill 文档和配套脚本，不含 EasyBoard Python 后端。`schematic.sheetSize`、图形样式和局部编辑能力取决于所装版本，交付以保存后的图框、网表及 PCB 回读为准。
+**兼容性**　本仓库包含 Skill 文档和独立增强程序，不分发 EasyBoard 后端。升级后先运行 EBX 的 `doctor`，再用安装了 EasyBoard 的解释器在仓库根目录运行 `python -m unittest discover -s tests`。`schematic.sheetSize`、图形样式和局部编辑能力取决于所装版本，交付以保存后的图框、网表及 PCB 回读为准。
 
 ## 许可
 

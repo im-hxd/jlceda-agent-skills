@@ -6,6 +6,8 @@ description: >
 
 # EasyBoard（易板）
 
+**[EBX 增强流程](references/ebx.md)**　整板新建或获准整板重排时，使用 EBX 的 `build --stage board` 先完成原理图与布局，核对图页后单独规划铜层与走线。不得默认启动上游整板布线。
+
 **任务分工。** 用户指定的交付范围决定流程。整板由本入口统筹，各阶段标准同时适用，不重复建板。单阶段见下表。仅操作编辑器、查 API 或导出用 [easyeda-cli](../easyeda-cli/SKILL.md)，只读原理图或网表审查用 [easyeda-schematic-review](../easyeda-schematic-review/SKILL.md)。审查后要求修复时，先结束只读审查，再按授权范围修改并用新版证据复审。检查 PCB 应读取实际 PCB 数据，不能由网表审查代替。
 
 **按任务范围执行。** 仅编写 Skill 或整理资料时只改文档，不启动 EDA、建工程、绘图、仿真、测试或发版。实际设计按阶段查阅[工程约束](references/engineering-rules.md)，只读相关小节。选型查“选型”，原理图查“原理图”，布局和布线查相应 PCB 小节。调用编辑器时同时遵守“CLI 与验收”。复用同版资料，避免无变化的重复运行。
@@ -28,10 +30,10 @@ description: >
 
 | 用户要做的事 | Skill | build 参数 |
 | --- | --- | --- |
-| 设计板子 | `easyboard` | `--stage board`（默认） |
+| 设计板子 | `easyboard` | `ebx.py build` 加 `--stage board`，然后独立布线 |
 | 只画或修改原理图 | [easyboard-schematic](../easyboard-schematic/SKILL.md) | `--stage schematic` |
 | 只放置器件和确定板框 | [easyboard-layout](../easyboard-layout/SKILL.md) | `--stage layout` |
-| 沿用现有布局布线 | [easyboard-route](../easyboard-route/SKILL.md) | `--stage route` |
+| 沿用现有布局布线 | [easyboard-route](../easyboard-route/SKILL.md) | EBX 增量布线 |
 
 **自动派遣子 Agent 独立评审。** 整板、原理图、布局、布线每轮设计均按[独立设计评审](references/design-review.md)执行。写入前收取电气预审意见，回读后由电气、验证及涉及 PCB 的角色复审。常规设计和每轮返修同样派遣，主 Agent 汇总后再交付。宿主无法派遣时按同文逐角色补查，列明「待独立评审」。单阶段完成不表示整板可发版。
 
