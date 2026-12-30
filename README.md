@@ -20,14 +20,15 @@
 同名且内容相同的跳过。有差异时先说明，经我确认后再备份替换。不要改动其他 Skill 或 EDA 工程。
 
 完成后告诉我安装位置、识别结果和重新加载方法，给一个调用示例。无法验证的请标明。
-定位 easyboard/scripts/ebx.py，保留相邻的 ebxlib 目录，用 Python 运行该脚本的 doctor 命令，报告实际解释器和上游模块路径。不要为验证安装而创建或修改 EDA 工程。
+从安装后的稳定目录运行 python <easyboard目录>/scripts/ebx_gate.py install，为当前用户的 easyboard 命令启用 EBX，保留原版备份。只处理本用户的 EasyBoard 启动器，不动共享环境。已接管同一份 Skill 时仅核验。
+在当前 AI 实际使用的终端运行同一脚本的 status 和 easyboard ebx doctor，报告命令路径、EBX 路径、解释器、上游模块和恢复方法。路径不一致或未接管时说明原因，不能宣称已启用。不要为验证安装而创建或修改 EDA 工程。
 检查绘图所需的 EasyBoard 和嘉立创 EDA 专业版 CLI，以及离线网表审查所需的 Node.js 18+。
 缺少依赖时只给安装建议。
 ```
 
 ## EBX 增强程序
 
-六个 Skill 共用 [EBX](skills/easyboard/scripts/ebx.py)。上游 EasyBoard 继续负责器件库、工程管理和原生接口。增强程序独立放在 Skill 目录里，不改上游安装文件，直接运行原版 `easyboard` 仍会使用它原来的策略。
+六个 Skill 共用 [EBX](skills/easyboard/scripts/ebx.py)。**启用一次，之后直接说设计需求即可。** Gemini、Claude、Codex 或普通终端只要调用同一个 `easyboard`，都会经过 [EBX 命令入口](skills/easyboard/scripts/ebx_cli.py)。上游 EasyBoard 继续负责器件库、工程管理和原生接口。
 
 | 任务 | 增强行为 |
 | --- | --- |
@@ -36,20 +37,35 @@
 | 叠层 | 2、4、6、8 层按物理顺序指定。可用 TOP / GND / PWR / BOTTOM，L3 按真实电源网整层或矩形分区。保存后检查实际填铜网络。 |
 | 自主布线 | 按工单顺序规划网络，支持多端树形连接、换层、平面引出和避障。先离线出候选，超时保留进度，不自动调用整板布线器。 |
 
-**快速检查**　在仓库根目录运行，或将路径换成实际 Skill 目录。使用 Python 3.10+。找不到已安装的 EasyBoard 时，把 `EBX_PYTHON` 设为安装 EasyBoard 的 Python 路径。
+### 一次启用与恢复
+
+先安装上游和六个 Skill。以下命令在**实际安装的 skills 目录的上一级**执行。CC Switch 用户可在 `~/.cc-switch` 下执行。不要绑定临时下载目录。使用 Python 3.10+，Windows 生成入口需要带 pip 的 Python。
 
 ```sh
-python skills/easyboard/scripts/ebx.py doctor
-python skills/easyboard/scripts/ebx.py --help
+python skills/easyboard/scripts/ebx_gate.py install
+python skills/easyboard/scripts/ebx_gate.py status
+easyboard ebx doctor
 ```
 
-**让 AI 使用增强流程**　可以直接复制这段话。
+看到 `[EBX] 命令入口已启用` 和预期脚本路径即接管成功。安装器备份当前用户的 Python 控制台启动文件并校验 SHA-256，试运行通过后切换入口。保留上游源码、包和解释器，不改 PATH。可用 `--entry` 指定实际启动文件，用 `--python` 指定 EasyBoard 解释器。遇到符号链接请核对链接目标，只接管自己管理的启动文件。
 
-> 使用已安装的 easyboard 和 EBX。新设计先做 A4 分区排版，逐页核对长标签和密脚。四层按 TOP / GND / PWR / BOTTOM 设计，先列出电源分区、馈电点和回流路径。按关键网络优先自主布线，先检查离线方案，保存后复查实际铜层、未连和 DRC。保留独立评审，只汇报关键问题与验证缺口。
+| 常用命令 | 接管后的行为 |
+| --- | --- |
+| `easyboard build spec.json --decide agent`、`plan-pages` | 用 EBX 排版和检查。整板构建只到布局。仅布局用 `--stage layout`，不重排原理图。 |
+| `easyboard plan` | 只比较摆位。原版 `--stage all` 也会限制为 placement。 |
+| `easyboard route before.json job.json patch.json` | 调用 EBX 离线规划，按工单核对叠层。写铜另走 `easyboard ebx apply ... --write`。 |
+| `build --stage route`、`reroute` | 在启动编辑器前拒绝，返回非零并提示准备快照和工单。 |
+| 查料、审查、网表等 | 保留上游解析和输出。增强命令见 `easyboard ebx --help`。 |
+
+**范围与恢复**　接管对使用该启动文件的所有调用者生效。另一个环境的同名命令、`python -m easyboard`、直接调用 Python API 或 EDA 原生 CLI 均不经过此入口。仅复制 Skill 不会改动命令。移动或删除 Skill 前，运行 `python skills/easyboard/scripts/ebx_gate.py uninstall` 恢复原启动器。重装上游后先查 `status`，若原版覆盖入口，再运行 `install`。安装或回读异常时保留备份和错误信息。
+
+**示例需求**
+
+> 新设计先做 A4 分区排版，逐页核对长标签和密脚。四层按 TOP / GND / PWR / BOTTOM 设计，先列出电源分区、馈电点和回流路径。按关键网络优先自主布线，先检查离线方案，保存后复查实际铜层、未连和 DRC。保留独立评审，只汇报关键问题与验证缺口。
 
 [运行命令、工单示例与能力边界](skills/easyboard/references/ebx.md) · [离线回归用例](tests/test_ebx.py)
 
-`build` 会执行上游工程写入，整板模式停在布局阶段。铜线与覆铜按 `snapshot → route → apply --write → verify` 单独处理。已有错误覆铜不会被静默覆盖。图面估算、候选路径和 DRC 仍需结合真实渲染、平面连续性、时序及载流复核。直接调用上游的自动布线与发版流程前，先确认层用途假设相符。
+`build` 会执行上游工程写入，整板模式停在布局阶段。铜线与覆铜按 `snapshot → route → apply --write → verify` 单独处理。已有错误覆铜不会被静默覆盖。图面估算、候选路径和 DRC 仍需结合真实渲染、平面连续性、时序及载流复核。整板交付前核实实际铜层、未连、DRC 和独立复审结果。
 
 ## 按任务调用
 
@@ -111,7 +127,7 @@ python skills/easyboard/scripts/ebx.py --help
 
 - **设计与绘图**　安装带 CLI 的嘉立创 EDA 专业版，按 [EasyBoard 上游说明](https://github.com/gjjjjjjjjjy/easyboard#快速上手) 安装命令行程序，确保 AI 助手能在运行环境中调用 `easyboard`。同名 Skill 使用本仓库版本。
 - **离线网表审查**　需要 Node.js 18+ 和嘉立创格式的 `.enet` 文件。
-- **手动安装**　按当前工具的说明导入 `skills/` 下的六个 Skill。支持目录安装时，将六个子目录并列放入工具指定的用户级或项目级技能目录，保留各自的 `SKILL.md`、脚本和参考文件。重新加载后检查技能列表。
+- **手动安装**　按当前工具的说明导入 `skills/` 下的六个 Skill。支持目录安装时，将六个子目录并列放入工具指定的用户级或项目级技能目录，保留各自的 `SKILL.md`、脚本和参考文件。重新加载后检查技能列表，再按[一次启用与恢复](#一次启用与恢复)接管命令。
 - **Codex 示例**　安装到 `$CODEX_HOME/skills/`，默认是 `~/.codex/skills/`。重启 Codex 后新建会话，用 `$easyboard` 等名称调用。
 
 <details>

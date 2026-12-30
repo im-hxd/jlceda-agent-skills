@@ -2,6 +2,14 @@
 
 六个 Skill 共用 [ebx.py](../scripts/ebx.py) 和同目录的 `ebxlib/`。命令里的 `ebx.py` 代表该脚本的实际路径。Python 3.10+，优先使用安装 EasyBoard 的解释器。脚本也会尝试从 PATH 的 easyboard 查找相邻 venv，其他安装方式用环境变量 `EBX_PYTHON` 指向对应 Python。运行 `python ebx.py doctor` 核对解释器、上游模块和命令路径。此命令不启动编辑器。上游升级后若接口不兼容，保留失败证据并修复适配，不静默退回默认排版或双地。
 
+## 命令入口
+
+绘图或布线前在当前执行环境检查一次 `easyboard ebx doctor`，确认输出含 `[EBX]` 和本套脚本路径。已启用时，下文的 `python ebx.py` 可换成 `easyboard ebx`，构建直接用 `easyboard build`，离线规划可用 `easyboard route`。同次任务各阶段复用检查结果。只查料、读网表或直接运行独立脚本无需切换入口。
+
+- 安装任务从稳定的 Skill 目录执行 `python ebx_gate.py install`，再运行 `python ebx_gate.py status`。同一脚本的 `uninstall` 可恢复备份。指定非默认启动器时三个操作都带 `--entry 绝对路径`。更新上游或更换环境后复核实际入口。
+- 命令未接管时直接用本目录 `python ebx.py doctor` 和下文独立命令。独立构建仅支持 board 和 schematic。仅布局若入口未就绪，暂停该写入。版本不兼容、脚本缺失或校验失败时报告原因，不得通过别的解释器、原版自动布线或裸 CLI 绕开检查。
+- `easyboard plan` 仅输出摆位。整板 `build` 完成后按任务范围主动继续下列流程。遇到 `--stage route` 或 `reroute` 拦截时从实际工程取快照并编写工单，无需让用户记命令。缺少层用途或网络约束时先从现有需求和工程核实，不能猜测后写铜。
+
 只读取所需阶段。已有局部修改不整页重排，也不清板。遵守[独立评审](design-review.md)，每轮设计写入前电气预审，保存后按影响范围独立复审。以下文件名按项目替换，输出路径用新名称。
 
 ## 原理图

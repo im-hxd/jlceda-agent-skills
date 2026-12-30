@@ -8,6 +8,6 @@
 | `skills/easyeda-cli` | [easyeda/easyeda-cli-skill](https://github.com/easyeda/easyeda-cli-skill) · [Apache-2.0](skills/easyeda-cli/LICENSE) | 收录本地安装版本的检测脚本，补充设计偏好、按需加载和精简报告规则。 |
 | `skills/easyeda-schematic-review` | [easyeda/easyeda-schematic-review-skill](https://github.com/easyeda/easyeda-schematic-review-skill) · [Apache-2.0](skills/easyeda-schematic-review/LICENSE) | 保留只读审查脚本和报告资源，调整快查、工程分析、完整评审的选择规则，拆分参考文档。 |
 
-本仓库新增 EBX 增强程序、集成说明与离线测试。运行时调用用户独立安装的 EasyBoard，未替换其安装文件。
+本仓库新增 EBX 增强程序、集成说明与离线测试。运行时调用用户独立安装的 EasyBoard。启用命令接管时备份并替换指定控制台启动器，保留上游源码和 Python 包。
 
 本仓库以已安装的六个 Skill 为来源。EasyBoard 随附的[第三方声明](https://github.com/gjjjjjjjjjy/easyboard/blob/6221e1259ba8598bc1a2f08e512027e21e41c1b8/easyboard/skills/third_party/NOTICE.md)记录了 CLI 基线 `c9435a3`、macOS 客户端检测适配（[PR #1](https://github.com/easyeda/easyeda-cli-skill/pull/1)）及原理图审查基线 `9158d0e`。本地安装版包含额外的更新检测与文档修改，可能和上述提交有差异。未收录上游测试目录、EDA 客户端或 EasyBoard 后端。

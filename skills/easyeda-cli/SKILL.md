@@ -8,7 +8,7 @@ description: >-
 
 # EasyEDA Pro CLI (Command-Line Client)
 
-**[EBX 增强流程](../easyboard/references/ebx.md)**　设计任务需要按层回读或增量写铜时，按 EBX 的 `snapshot`、`apply` 和 `verify` 核对板 UUID、实际铜层和保留对象。只读请求不得调用写入、重铺或重建。
+**[EBX 增强流程](../easyboard/references/ebx.md)**　直接调用原生 CLI 不经过 EBX，不得用来绕开布线限制。设计任务需要按层回读或增量写铜时，核对 `easyboard ebx doctor` 路径，按 EBX 的 `snapshot`、`apply` 和 `verify` 核对板 UUID、实际铜层和保留对象。只读请求不得调用写入、重铺或重建。
 
 **按操作范围执行。** 查询、单纯导出、诊断和文档维护不触发设计写入。直接用 CLI 改电路、布局或铜线同样遵守[阶段验收](../easyboard/references/engineering-rules.md#cli-与验收)和[独立评审](../easyboard/references/design-review.md)。已由上层流程组织同轮评审时复用，不重复派遣。
 

@@ -8,6 +8,8 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import contextmanager, redirect_stdout
+from functools import wraps
 from pathlib import Path
 
 from ebxlib import layers, native, router
@@ -92,7 +94,6 @@ def build(argv):
     from easyboard.cli import main
     from easyboard.design.spec import DesignSpec
 
-    pipeline, sheets = upstream()
     if not argv or argv[0].startswith("-"):
         raise ValueError("build 后先写 spec.json")
     spec = DesignSpec.load(Path(argv[0]))
@@ -105,26 +106,57 @@ def build(argv):
         raise ValueError(
             "仅支持显式 --stage board 或 schematic 的自动排版。局改、布局和布线另走专用入口"
         )
-    original = pipeline.plan_drawing
-    called = False
-
-    def checked(*args, **kwargs):
-        nonlocal called
-        plan = sheets.plan(*args, **kwargs)
-        problems = review(plan)
-        if problems:
-            raise ValueError(" / ".join(problems))
-        called = True
-        return plan
-
-    pipeline.plan_drawing = checked
-    try:
+    with routing_disabled(), enhanced_planner() as calls:
         result = main(["build", *argv, "--no-route"])
-        if not result and not called:
+        if not result and not calls and not any(x in ("--help", "-h") for x in argv):
             raise ValueError("上游未调用增强排版，需核查工程")
         return result
+
+
+@contextmanager
+def routing_disabled():
+    """Refuse an implicit route=True even if an upstream command changes its defaults."""
+    import easyboard.pipeline as pipeline
+
+    def require_off(fn):
+        @wraps(fn)
+        def checked(*args, **kwargs):
+            if kwargs.get("route") is not False or kwargs.get("stage") == "route":
+                raise RuntimeError("上游请求自动布线，已阻止构建")
+            return fn(*args, **kwargs)
+
+        return checked
+
+    original = pipeline.build, pipeline.modify
+    pipeline.build, pipeline.modify = map(require_off, original)
+    try:
+        yield
     finally:
-        pipeline.plan_drawing = original
+        pipeline.build, pipeline.modify = original
+
+
+@contextmanager
+def enhanced_planner():
+    from easyboard.design import sch_draw
+
+    pipeline, sheets = upstream()
+    original = pipeline.plan_drawing, sch_draw.plan_drawing
+    calls = []
+
+    def checked(*args, **kwargs):
+        plan = sheets.plan(*args, **kwargs)
+        with redirect_stdout(sys.stderr):
+            problems = review(plan)
+        if problems:
+            raise ValueError(" / ".join(problems))
+        calls.append(True)
+        return plan
+
+    pipeline.plan_drawing = sch_draw.plan_drawing = checked
+    try:
+        yield calls
+    finally:
+        pipeline.plan_drawing, sch_draw.plan_drawing = original
 
 
 def run(argv):
@@ -242,6 +274,7 @@ if __name__ == "__main__":
             exe = shutil.which("easyboard")
             root = Path(exe).resolve().parent.parent if exe else Path.home() / ".easyboard"
             envs = [
+                root / "Scripts" / "python.exe",
                 root / "venv" / "Scripts" / "python.exe",
                 root / "venv" / "bin" / "python",
                 root / "bin" / "python",

@@ -1,6 +1,6 @@
 # EasyBoard 命令和整板流程
 
-按[主入口](../SKILL.md)确定范围和[评审深度](engineering-rules.md#分级评审)。单阶段只查相关步骤。以下规格和构建命令适用于 EasyBoard 后端。原生局改按[独立评审](design-review.md)提供等效证据，无需构造规格或执行整阶段构建。
+按[主入口](../SKILL.md)确定范围和[评审深度](engineering-rules.md#分级评审)。单阶段只查相关步骤。绘图前用 `easyboard ebx doctor` 确认已接管，未接管先看 [EBX 入口与备用方式](ebx.md)。原生局改按[独立评审](design-review.md)提供等效证据，无需构造规格或执行整阶段构建。
 
 ## 命令（每步一条）
 
@@ -18,13 +18,13 @@
 | 硬件计算 | `easyboard calc list`；`calc buck vin=200 vout=100 iout=10 fsw=100k l=100u rds_hs=20m rds_ls=20m tr=25n tf=15n`；`calc derate mosfet-vds rated=650 stress=480`；`calc ecap-life …`；`calc deadtime …`；`calc i2c-pullup vdd=3.3 cb=100p mode=fast`；`calc adc-source bits=12 ts=10u cadc=5p rain=1k` | 占空比、电感纹波与有效值、损耗、效率、降额、电解寿命、死区下限、I²C 上拉范围、ADC 最大源阻抗；数值一律由程序算，不心算（见「硬件知识」） |
 | 检查规格 | `easyboard lint spec.json [--parts parts.json]` | 错误必须改，建议尽量补；给 `--parts`（`easyboard parts --json C… > parts.json`）时同时核对器件降额 D01–D11：电容耐压、二极管、TVS（含钳位电压对同网络器件）、MOSFET、保险丝、稳压器输入与电流、降压电感饱和电流、电阻最坏功耗（上下拉、总线终端）；查不到应力的列为「跳过」并写明原因 |
 | 仿真电源 | `easyboard sim spec.json` | 电压、稳压器余量 / 功耗、LED 电流等几行结果（`build` 也会自动跑） |
-| 增强构建，布线另按 [EBX](ebx.md) 执行 | `python <easyboard目录>/scripts/ebx.py build spec.json --stage board --target modify --decide agent`（已有工作板整板改版，其他目标见流程） | 每步一行，最后是十几行摘要（含 `derating` 降额核对一步，不通过只标 ⚠，不阻塞） |
+| 增强构建，布线另按 [EBX](ebx.md) 执行 | `easyboard build spec.json --stage board --target modify --decide agent`（已有工作板整板改版，其他目标见流程） | 每步一行，最后是十几行摘要（含 `derating` 降额核对一步，不通过只标 ⚠，不阻塞） |
 | 看结果 | `easyboard summary [运行目录] [--board 名]` | 同上摘要；失败时列出关键细节 |
 | 备齐评审证据 | `easyboard review --spec spec.json --read-symbols`；`easyboard review <运行目录> --spec spec.json [--release 目录] [--pins 位号 …]` | 草案检查；或读回的悬空脚、实际引脚网络、同版发版来源和原始文件路径 |
 | 看板子现状 | `easyboard boards --project P`、`easyboard inspect --project P --board B` | 板子列表；走线 / 过孔 / 铺铜 / DRC |
 | 删除板子 | `easyboard boards --project P --delete 板名 …` | 删除板子及只属于它的原理图与 PCB，删后回读核对；不可撤销，**先征得用户同意**（常用于清理失败重跑留下的板子） |
 | 试排原理图 | `easyboard plan-pages spec.json --symbols 上次运行/steps/NN_symbol_geometry.json` | 按料号读取真实符号，按显式 A4 纸型查看图页数和分区顺序，超大块先按电气用途拆分。将接口、保护、端接或状态指示按电气用途分组后可就地再算，不写编辑器。 |
-| 比较排布 | `easyboard plan spec.json --footprints <运行目录>/steps/NN_pcb_prepare.json --out plan.json`（NN 以运行目录里的文件名为准，跑过一次 `build` 才有） | 不连编辑器、几秒出结果：打印板框尺寸、排布规则通过情况、连接器板边（含自动选板边的结论）、直连条数。改规格后先用它看排布，再跑 `build` |
+| 比较排布 | `easyboard plan spec.json --footprints <运行目录>/steps/NN_pcb_prepare.json --stage placement --out plan.json`（NN 以运行目录里的文件名为准，跑过一次 `build` 才有） | 不连编辑器、几秒出结果：打印板框尺寸、排布规则通过情况、连接器板边（含自动选板边的结论）。改规格后先用它看排布，再跑 `build` |
 
 用同版工程读回的封装快速试放，无需为每个候选重新画原理图。运行 `easyboard plan spec.json --footprints 上次运行/steps/实际的_pcb_prepare.json --stage placement --out placement.json`，对比板框、板边、去耦与间距。位号或料号发生变化时先重新读取封装。确定候选后才进入原生写入与布线。
 
@@ -42,11 +42,11 @@
    按[第一次打样](first-board.md)先查现成资料，再集中询问确实会改变电路、接口或机械尺寸的事项。涉及不能猜的电压、极性、针序和电流时，优先请用户给型号、铭牌或接线照片。
    先确认本机工具能力。常规参数按第 1 步末尾的默认值选择。若用户已给出选择或授权代选，无需再问。遇到不支持的选项，说明影响并在已有能力内实现同一目的。
    **同一块板在同一个工程里迭代。** 开工、断线续跑或换 Agent 时先从上次运行报告找出实际工程路径和板名，写回规格的 `project.name`、`project.board`。工程已存在时，用 `easyboard boards --project 工程名` 找到工作板；即使上次构建中途失败，也先核对是否已创建。
-   - **先限定阶段。** `--stage schematic` 仅新工程可用 `--target new-project`。已有工程的原理图、布局及布线单阶段只用 `--target modify`，必须指定已有工程和板名。布局需要已有原理图，布线需要已布局且网络一致的 PCB。`--relayout` 仅适用于授权的整板或布局重排，不能用于原理图或布线阶段。禁止用 `--decide agent` 代替目标和范围授权。
-   - **整板目标。** 新设计且目标工程尚不存在时，用 `--target new-project` 创建一次。已有工作板的改尺寸、换料、布线、晶振实验和 DRC 重试都用 `--target modify`；仅在允许且需要整板重新排布时加 `--relayout`。用户原有板按其授权修改。
+   - **先限定阶段。** `--stage schematic` 仅新工程可用 `--target new-project`。已有工程的原理图、布局单阶段只用 `--target modify`，必须指定已有工程和板名。布局需要已有原理图，布线需要已布局且网络一致的 PCB。`--relayout` 仅适用于授权的整板或布局重排，不能用于原理图或布线阶段。禁止用 `--decide agent` 代替目标和范围授权。
+   - **整板目标。** 新设计且目标工程尚不存在时，用 `--target new-project` 创建一次。已有工作板经授权整阶段重建才用 `--target modify`；仅在允许且需要整板重新排布时加 `--relayout`。用户原有板按其授权修改。
    - 整板任务已授权另做候选或变更铜层数时，在原工程内用 `--target new-board` 建一块工作板，记录返回的实际板名；后续尝试均在这块候选板上原位修改。工程占用时等待持有者释放。版本号、试验名和失败次数记入运行记录，不用于创建或克隆原生工程。
    - 多种布局先离线 `easyboard plan` 比较，选好再写入编辑器。交接只传工作工程、板名和运行目录；评审读取同版产物。收尾清理本次创建的临时工作目录；删除工程内失败板须经用户同意，再用 `easyboard boards --delete`。
-   CLI 默认目标会随工程是否存在而变化；按上述情形显式传 `--target`，其余选择可用 `--decide agent`。默认布线 `chamfer45`、信号线 8 mil。未给 `--decide` 且缺少设置时，`build` 以退出码 6 停止并给出问句。
+   CLI 默认目标会随工程是否存在而变化；按上述情形显式传 `--target`，其余选择可用 `--decide agent`。构建仅到布局。EBX 按实际回路确定工单线宽，布线或 DRC 修订不重新构建。未给 `--decide` 且缺少设置时，`build` 以退出码 6 停止并给出问句。
    运行记录默认写到当前目录的 `runs/`，需要放别处时加 `--runs 目录`。
 2. **按功能块确定电路再选器件。** 先用 `circuit show` 判断模板能否覆盖工作条件、接口和动作。模板与自定义方案中的芯片均按[选型规则](engineering-rules.md#选型)用立创库核对料号和封装，优先成熟通用的国产方案。自购优先淘宝，立创库存不作为绘图条件。模板适用时用 `circuit add` 生成，并核对实际网络、处理模板列出的待办。
    自定义电路以选定料号、厂商及封装对应的手册应用图为起点。明确功能块之间的电压、信号方向和回流。
