@@ -12,7 +12,7 @@ description: >
 
 **按任务范围执行。** 仅编写 Skill 或整理资料时只改文档，不启动 EDA、建工程、绘图、仿真、测试或发版。实际设计按阶段查阅[工程约束](references/engineering-rules.md)，只读相关小节。选型查“选型”，原理图查“原理图”，布局和布线查相应 PCB 小节。调用编辑器时同时遵守“CLI 与验收”。复用同版资料，避免无变化的重复运行。
 
-**从使用场景开始。** 用户只描述用途也能开始。新板、首次打样或新手求助时按[第一次打样](references/first-board.md)把需求转为可检查的动作。只集中追问影响供电、接口、负载或安装的未知条件。能从资料确认的自行核实，常规工艺自行选择，结果用日常语言说明。默认普通低压板，风险按实际功能升级。
+**从使用场景开始。** 除非用户要求比较，核实资料后直接采用满足约束的方案，不列工具和风格菜单。新板或首次打样按[第一次打样](references/first-board.md)提取使用条件。只集中追问影响供电、接口、负载、安装或授权且无法核实的关键信息。按实际风险升级评审。
 
 **芯片选型**　按[选型规则](references/engineering-rules.md#选型)优先成熟、通用、便于自购的国产方案。立创用于查料和匹配符号、封装，自购优先淘宝。常规出图不查实时价格库存，不因立创价高或缺货换料。
 
@@ -20,7 +20,7 @@ description: >
 
 **原理图默认 A4 横向、单页分区。** 新设计和整页重绘无指定纸型或固定模板时，使用支持对应字段的 EasyBoard 后端须显式写入 `"schematic": {"layout": "zones", "sheetSize": "A4"}`。按电源入口与保护 → 电源转换，再按输入 → 调理 → 主控或处理 → 输出与负载填写 `blocks`，从左到右、从上到下排列，按[原理图排版六项规范](references/layout-rules.md#原理图排版六项规范)绘制并复核中文功能分区。先调整分组和换行，仍拥挤则按功能拆为多张 A4。不要自动换成 A3、A2 或缩字硬塞。用户明确指定的纸型和已有固定模板优先，局部修改保持原图页。
 
-**主动处理排版与布线。** 自动排版过疏、缺标题带或公共地线时，按[排版补充](references/layout-rules.md#原理图排版补充)核实原生接口能力。整板任务在首次构建前就按[自主布线](references/routing-guide.md#自主布线)确定关键路径和写入方式。优先落实关键铜，再将可安全隔离的普通连接交给引擎。超时先查实际板和失败网络，禁止无变化重跑。
+**排版与布线。** 自动排版过疏、缺标题带或公共地线时，按[排版补充](references/layout-rules.md#原理图排版补充)核实原生接口能力。首次构建前规划关键通道。按[自主布线](references/routing-guide.md#自主布线)统一使用 EBX，直线优先，转向用 45° 倒角。关键回路先布，普通网分组补齐。禁止回退整板自动布线。
 
 **PCB 文字标识优先与器件同面。** 位号、极性、引脚和接口功能等标识尽量放在器件安装面对应的丝印层。布局时预留空间，交付前按 [SK6](references/layout-rules.md) 复核正反面。
 
@@ -56,25 +56,7 @@ description: >
 
 ## 硬件知识
 
-按具体问题只查下表对应章节。主题不清或需要易错项速查时再看[硬件索引](references/hardware/index.md)。
-
-| 场景 | 读 |
-| --- | --- |
-| 拓扑选择、Buck 公式、损耗与效率、死区、栅极电阻、反激气隙 | [power-conversion.md](references/hardware/power-conversion.md) |
-| MOSFET、铝电解、陶瓷电容、电感、NTC、采样方案、降额比例 | [components.md](references/hardware/components.md) |
-| 功率回路、驱动回路、采样电阻布局、示波器测量 | [layout-and-measurement.md](references/hardware/layout-and-measurement.md) |
-| 传导 EMI、X / Y 电容、电气间隙与爬电距离、浪涌 | [emc-safety.md](references/hardware/emc-safety.md) |
-| 量产前要做哪些验证、每项怎么判 | [validation.md](references/hardware/validation.md) |
-| MCU / 物联网板：去耦取值、复位与启动脚、晶振、GPIO、I²C、UART / RS-485、USB 设备、ADC、ESD、无线模块、低功耗、下载调试、首次上电 | [iot-board.md](references/hardware/iot-board.md) |
-| 现场接口：防反接、保险丝、热插拔、24 V 数字量输入、光耦与隔离、继电器与晶体管输出、4–20 mA、CAN、端子与屏蔽 | [field-io.md](references/hardware/field-io.md) |
-| 电机与执行器：堵转电流、H 桥、PWM、衰减、泵升、限流、步进、BLDC、电磁阀 / 风扇 / 舵机 | [motor-drive.md](references/hardware/motor-drive.md) |
-| 模拟前端：运放、偏置、滤波、比较器、电流检测、NTC / RTD / 热电偶、电桥 | [analog.md](references/hardware/analog.md) |
-| 电池：充电、保护板、电源路径、一次电池、超级电容、电池电压检测 | [battery.md](references/hardware/battery.md) |
-| 读数据手册：绝对最大值、典型 / 保证值、热参数、引脚表与裸焊盘、勘误、分销商参数、替换料 | [datasheet-reading.md](references/hardware/datasheet-reading.md) |
-| 板级热设计：结温估算、铜面积、散热过孔、外壳内温升、热测量 | [thermal.md](references/hardware/thermal.md) |
-| 可制造性与下单：封装、基础库 / 扩展库、钢网、丝印、坐标、拼板、测试点、BOM | [manufacturing.md](references/hardware/manufacturing.md) |
-| 连接器怎么选：电源入口、调试下载、排针排母、传感器与电池线缆、额定值与装配（每类对应已核对料号） | [connectors.md](references/hardware/connectors.md) |
-| 什么时候按高速处理：临界长度、回流、阻抗、端接、差分、串扰 | [signal-integrity.md](references/hardware/signal-integrity.md) |
+按[硬件索引](references/hardware/index.md)只查本次涉及的器件、接口、工艺和验证章节。已知对应文件时直接读相关段落。
 
 用法：数值用 `easyboard calc` 算；专项和深度评审的关键结论标明适用条目编号（如 CMP-03）；标【经验】的比例要告诉用户这是经验值，公司规范不同时以规范为准；
 标【未核实】的不当结论交付。涉及交流市电、隔离、千瓦级功率时，先向用户确认安规等级和认证目标，不用小板的默认做法硬套；
@@ -84,7 +66,7 @@ description: >
 ## 规则
 
 - 在已授权范围内复用当前工作板。原位重试用 `--target modify`，仅当任务允许整板重排且确有必要时追加 `--relayout`。保护原有板、用户手工铜及锁定器件，只关闭自己打开的编辑器会话。
-- **按修改范围选命令。** 下列整板操作仅在用户允许对应影响范围时适用。单阶段的目标和参数遵守[阶段限制](references/board-workflow.md#流程)，不得为绕过失败扩大到整板。 只改局部铜线时，在当前工作板调整受影响的线、过孔或覆铜。`build --target modify --relayout` 清理整板走线、过孔和覆铜，包含手工铜。`reroute` 保持摆位和参考地走线及地过孔，重布其他网络。原位 `build --target modify` 的布线阶段会重建覆铜。重建前按已有运行记录列清需要继续成立的去耦、差分和回流路径。需要全板重布时，先为这些回路和邻网留出通道，优先落地关键铜，再完成其余走线。
+- **严守范围。** 局改只处理受影响的对象。按[阶段限制](references/board-workflow.md#流程)选择目标，禁止扩大写入范围绕过失败。整阶段 `--relayout` 会清除包含手工铜在内的走线、过孔及覆铜，必须事先获准。重建前备份并记录需保留的去耦、差分和回流路径，完成后逐一回读。
 - 换料重建、重新排布或重铺铜后，从新板回读需要保留的局部铜结构。若设计指定晶振单点回流，从每颗负载电容的地端分别追到本版 MCU 的目标 VSS，涉及制造文件验收时再在本版 Gerber 副本中虚切汇合点，核对各地端到主地是否断开。即使板框、网络名相同，也要重新取焊盘与过孔坐标。发现旁路，在授权范围内修正、重铺并复查 DRC。仅在交付生产文件的范围内重新导出和复核，不自动发版。[制造图复核方法](references/routing-guide.md)
 - 整板或原理图整阶段重建支持多页原理图（按规格的 layout 重新规划，器件可跨页移动）。整板流程报 `pcb_new_parts` 时原理图已完成：把列出的位号告诉用户，征得同意后加 `--relayout` 重跑（会清掉工作板原有的走线、过孔与覆铜后重排），或请用户在编辑器里摆好这些器件后再跑一次 modify。
 - `build` 报运行模式不是半离线时（全离线会用过旧的离线器件库，符号和封装出错）：运行 `easyboard doctor --fix` 切到半离线后重试。
@@ -94,7 +76,7 @@ description: >
 - 不要直接用编辑器命令行的 `session close` 关闭 EasyBoard 管理的会话（包括「先 session list 再全部关掉」的清理脚本）：它不知道会话属于哪个运行，
   会把另一个正在跑的运行的会话关掉，对方中途报 `SESSION_CLOSED`。清理只用 `easyboard doctor --fix`（只关运行已结束的遗留会话）。
   同一工程同一时间只跑一个 `build` / `modify`；中途报 `SESSION_CLOSED` 时先查是否有别的程序在跑同一工程，等它结束后重跑，不要去关它的会话。
-- EasyBoard 操作期间也不要用编辑器命令行直接 `open --path` 打开工程查看结果：它开出的无头会话没有登记，不会自动关闭，之后的运行会报 `PROJECT_BUSY`（来源不明）或「PCB 未能加载」。看 PCB 用 `easyboard inspect`（只读，用完即关），看原理图 / 布线图读运行目录里的 `schematic_png/*.png`（单页为 `schematic.png`）、`pcb_routed.png` 与 `report.md`。
+- EasyBoard 操作期间也不要用编辑器命令行直接 `open --path` 打开工程查看结果：它开出的无头会话没有登记，不会自动关闭，之后的运行会报 `PROJECT_BUSY`（来源不明）或「PCB 未能加载」。看 PCB 用 `easyboard inspect`（只读，用完即关），审图读同版导出 PNG，验铜读重开后的实铜与 DRC。
 - 编辑器的恢复顺序：`easyboard doctor --fix`（启动客户端、新开窗口、关闭运行已结束的遗留会话）→ 客户端在跑却没有窗口（点程序坞图标没反应）时 `easyboard window` → 仍卡死，征得用户同意后 `easyboard doctor --restart`。`PROJECT_BUSY` 里写着「另一个 EasyBoard 运行正在用」时，那是正在跑的运行（提示里有它的命令与已运行时间），等它结束，不是遗留会话。
 - 报 `ENV_BLOCKED` 时先读出受限资源和本次命令的运行环境。用户已授权本机 EDA 且宿主提供权限申请时，对原命令申请本机编辑器连接与目标工程所需的目录权限，再执行同一项检查。保留预检和共享会话保护。若授权被拒、系统隐私设置仍拦截或宿主没有申请入口，记录具体错误并继续离线设计，只将依赖该权限的步骤标为阻塞。
 - 不编造料号、引脚号或测试结果；拿不准的参数标为待确认。

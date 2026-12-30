@@ -14,134 +14,18 @@ description: >-
 
 每轮设计写入前核对原始需求、同版基线、拟改对象与保留范围，派遣电气子 Agent 预审。写入后等待保存并回读实际差异，核对适用的网表、有效 DRC、警告、实际图页或铜层。派遣电气、验证及涉及 PCB 时的 PCB 子 Agent 独立复审，处理确认缺陷并复核。缺派遣能力时同范围分角色自查，标明「待独立评审」。无 EasyBoard 时使用等效原生证据，关键证据缺失时不能判通过。高风险或余量不明的路径须核依据、最坏工况、限值、实际值、余量和实测缺口。
 
-**原生补绘。** 原理图按[排版补充](../easyboard/references/layout-rules.md#原理图排版补充)核实图形填充和电气接点。PCB 按[自主布线](../easyboard/references/routing-guide.md#自主布线)读取焊盘、层、网络、障碍和保留铜。核对本机文档后，分组创建真实线段和过孔，回读实际对象。只做局部补线时不用全局自动布线。作业超时先核状态和持久化结果，确认前禁止重复提交。不得臆造参数、绕过会话隔离或直接改同步中的工程文件。
+**原生补绘。** 原理图按[排版补充](../easyboard/references/layout-rules.md#原理图排版补充)核实图形填充和电气接点。PCB 按[自主布线](../easyboard/references/routing-guide.md#自主布线)读取焊盘、层、网络、障碍和保留铜。核对本机文档后，分组创建真实线段和过孔，回读实际对象。按直线优先、转向用 45° 倒角补线，禁止调用整板自动布线。作业超时先核状态和持久化结果，确认前禁止重复提交。不得臆造参数、绕过会话隔离或直接改同步中的工程文件。
 
-This skill teaches an AI agent to drive the EasyEDA Pro desktop client through
-its built-in command-line client. **Command names, options, and APIs change
-between client versions.** The authoritative source is always the `--help`
-output and the built-in `doc` command family of the installed version — never
-memory, this file, or third-party documentation.
-
-These instructions target the **international edition (`easyeda-pro`)** first,
-because they are written for overseas use. The mainland edition (`lceda-pro`,
-JLCEDA Pro / 嘉立创EDA专业版) exposes the same CLI, API, and file format; where an
-example says `easyeda-pro`, substitute `lceda-pro` when that is what the
-detector found.
-
-> **Declaration: this skill may lag behind the API.**
-> The CLI and the editor API evolve continuously. This document is a workflow
-> guide, not an API reference. Before using any command, option, API method,
-> enum, or design-file field, query the installed client itself:
->
-> - `easyeda-pro --help` and `easyeda-pro <command> --help`
-> - `easyeda-pro doc api ...` and `easyeda-pro doc format ...`
-> - `easyeda-pro doctor` and `easyeda-pro mode query`
->
-> If this document conflicts with the installed version's help or `doc` output,
-> **the installed output wins**. Treat every example here as an illustration,
-> not as a stable API contract. Never copy a signature from this file without
-> re-checking it against the running client.
->
-> **Design-file formats are version-bound too.** Online documentation and
-> examples in this skill may lag behind releases. Before reading or writing
-> `.esch2` / `.epcb2` / `.epan2` records, query the installed client with
-> `easyeda-pro doc format --class-name <type>`; that output is the only
-> authority.
+以本机专业版客户端的 `--help`、`doc api` 和 `doc format --class-name <type>` 为准。只查本次用到的命令、方法、枚举和文件字段。同一会话同版客户端复用已核实的结果，版本变化、响应异常时重查。
 
 ## Detect the installation (required before using the editor CLI)
 
-For documentation-only tasks, skip installation checks and editor operations. Before the first editor operation in a conversation, run the detector below
-even if the editor is connected. It automatically checks the skill's upstream
-base against https://github.com/easyeda/easyeda-cli-skill on GitHub (main).
-Read `skillUpdate` separately from the editor's `version`:
+只改规则和文档时跳过。每次新会话首次调用原生 CLI 前运行本 Skill 的本地检测脚本，用实际 Skill 路径替换占位符。日常绘图跳过 Skill 更新查询，只有用户要求检查上游时才去掉跳过参数。禁止自动安装或覆盖本地定制。
 
-- `update_available`: mention the available skill update once, with the short
-  base and latest commits and a link to the repository. Continue the task.
-- `current`: the installed upstream base is current. `already_checked`:
-  skip any further notification or request in this session.
-- `unknown`: report briefly that the check was inconclusive and continue
-  local detection. Never infer that the skill is current from a failed check.
+- Windows 用 `powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\detect-easyeda-cli.ps1" -SkipSkillCheck`。
+- macOS 和 Linux 用 `bash "<skill-dir>/scripts/detect-easyeda-cli.sh" --skip-skill-check`。
 
-The optional checker uses Python 3 and stores a session marker in the temp
-directory. If there is no Codex session ID or thread ID, use the skip flag
-on subsequent detector runs. Also skip the check when the user requests no
-network access. Check only, never auto-install. When the user requests a
-skill upgrade, preserve the update checker and the schematic layout defaults
-below, and set BASE in
-`scripts/check-skill-update.py` to the full commit actually installed.
-
-Do not assume the installation path (never hardcode `C:\Program Files\...`),
-and do not assume the command is on `PATH`. First run the read-only detector
-shipped with this skill:
-
-```bash
-# macOS, Linux, Git Bash / WSL / MSYS2
-bash <skill-dir>/scripts/detect-easyeda-cli.sh
-```
-
-```powershell
-# Windows (preferred). Add -Doctor for the editor bridge.
-powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\detect-easyeda-cli.ps1"
-```
-
-`<skill-dir>` is the actual directory containing this `SKILL.md`. Resolve scripts relative to it regardless of which agent loaded the skill.
-
-The detector leaves the editor and project untouched. It prints JSON by default; add `--text`
-for a human-readable summary. Options:
-
-| Option | Purpose |
-| --- | --- |
-| `--text` | Human-readable summary (JSON is the default) |
-| `--no-probe` | Do not run `--help`; rely on paths and the `version` file only |
-| `--doctor` / PowerShell `-Doctor` | Also run `doctor` to probe the running editor bridge |
-| `--skip-skill-check` / PowerShell `-SkipSkillCheck` | Skip the GitHub check |
-| `--timeout <seconds>` | Per-probe timeout; default 20 |
-
-### Result fields
-
-| Field | Meaning |
-| --- | --- |
-| `ok` | Whether an installation was found; never pretend the CLI is usable when `false` |
-| `distribution` | `easyeda-pro` (international) or `lceda-pro` (mainland China) |
-| `edition` | `international` / `mainland` |
-| `product` | Product name: `EasyEDA Pro` / `JLCEDA Pro` |
-| `installDir` | Installation directory (forward slashes; safe for path joins) |
-| `executable` | Full path to the directly executable binary |
-| `command` | Command name (`easyeda-pro` / `lceda-pro`) |
-| `onPath` | Whether that executable is on `PATH` |
-| `version` | Client version parsed from the `--help` header |
-| `buildId` | Build id from the installation's `version` file, if present |
-| `cliCapable` / `probed` | Whether the CLI works / whether probing ran; `null` means not probed |
-| `ambiguous` | Whether both editions are installed |
-| `selectedReason` | Why this installation was selected |
-| `installations` | All installations found (possibly multiple versions/editions) |
-| `warnings` | Warnings that must be read and respected |
-| `doctor` | Present only with `--doctor`: bridge connection, endpoint, bridgeVersion |
-
-### Decision rules
-
-1. `ok:false` → stop. Ask the user to install the **desktop client v4.1.70+**
-   (international edition: easyeda.com; mainland edition: lceda.cn).
-   **Never download or install the client yourself.**
-2. `ok:true` → record `distribution`, `installDir`, `executable`, and `version`.
-   - `onPath:true`: use `command` directly (for example, `easyeda-pro`).
-   - `onPath:false`: use the quoted absolute path, for example
-     `"C:/Program Files/easyeda-pro/easyeda-pro.exe" --help`.
-   - Examples in this skill use `easyeda-pro`; when the detector reports
-     `lceda-pro`, substitute that name verbatim.
-3. `ambiguous:true` → both editions are installed. Tell the user which two were
-   found and **ask which one to drive**; never mix sessions from different
-   editions.
-4. `version` below `4.1.70` → the CLI is not supported; ask the user to upgrade
-   before continuing. Source APIs and their wait barriers have higher gates —
-   see “Source API version gates” below.
-5. `warnings` is non-empty → read every warning and comply; do not ignore
-   “not on PATH”, “outdated version”, and similar messages.
-6. Re-run the detector at the start of every new session; installations may
-   have changed.
-
-Report the result to the user in one sentence, for example:
-“Detected the international edition easyeda-pro 4.1.123 at `C:/Program Files/easyeda-pro`.”
+读取 `ok`、`version`、`cliCapable`、`ambiguous`、`warnings` 和 `executable`。仅使用检测确认的专业版可执行文件绝对路径，后文命令名统一替换为此路径。已指定客户端或已确认归属的会话沿用该客户端。多版本且无法确认目标时才询问，禁止混用会话。未找到可用客户端或版本低于 4.1.70 时暂停相关调用，说明缺失条件。不自行下载、安装或升级。
 
 ### Confirm the running environment and run mode
 
@@ -151,7 +35,7 @@ Before acting on a project, probe the local bridge and read the run mode:
 ```bash
 "<executable>" doctor
 "<executable>" mode query
-# or: bash scripts/detect-easyeda-cli.sh --doctor
+
 ```
 
 `doctor` returns the usual JSON envelope. Important fields under `value`:
@@ -252,67 +136,6 @@ return {
   immediately, and direct disk edits are reloaded by the editor. Always verify
   files on disk after saving.
 
-## Distribution editions
-
-This skill targets the **overseas edition**: `easyeda-pro`, product `EasyEDA
-Pro`, downloaded from easyeda.com. The domestic edition `lceda-pro` (same CLI,
-editor API and design-file format) is mentioned only for detection and
-substitution; unless a mainland-specific value is called out, every command,
-path, data directory and help header in this document uses the overseas naming.
-
-| Edition | Executable | Product name | Market | Download site |
-| --- | --- | --- | --- | --- |
-| International | `easyeda-pro` | EasyEDA Pro | International | easyeda.com |
-| Mainland China | `lceda-pro` | JLCEDA Pro / 嘉立创EDA专业版 | Mainland China | lceda.cn |
-
-- Both editions share the same CLI, editor API, and design-file format. They
-  differ only in distribution channel, default servers, and UI language.
-  Detection is based on the **executable name**; the product name and version
-  in the `--help` header confirm it.
-- Legacy **standard editions** (`lceda.exe` / `easyeda.exe` 6.x) have no CLI;
-  the detector ignores them. If the user points to such an installation,
-  explain that the Pro edition is required and guide them to install it.
-- Use the official English name **EasyEDA** and the Chinese name **嘉立创EDA**;
-  do not use variant spellings.
-
-### Using the right executable in commands
-
-Both editions expose the same commands under different executable names.
-Examples below use the international edition; substitute `lceda-pro` when the
-detector reports the mainland edition:
-
-| Purpose | International edition | Mainland edition |
-| --- | --- | --- |
-| Show help | `easyeda-pro --help` | `lceda-pro --help` |
-| Probe the bridge | `easyeda-pro doctor` | `lceda-pro doctor` |
-| Read the run mode | `easyeda-pro mode query` | `lceda-pro mode query` |
-| Open a session | `easyeda-pro open` | `lceda-pro open` |
-| List sessions | `easyeda-pro session list` | `lceda-pro session list` |
-| Close a session | `easyeda-pro session close --session <id> --destroy` | `lceda-pro session close --session <id> --destroy` |
-| Run JavaScript | `easyeda-pro invoke --session <id> --code "..."` | `lceda-pro invoke --session <id> --code "..."` |
-| Query the API | `easyeda-pro doc api --class-name DMT_Project` | `lceda-pro doc api --class-name DMT_Project` |
-| Query the file format | `easyeda-pro doc format --class-name TMSchComponent` | `lceda-pro doc format --class-name TMSchComponent` |
-| Validate generated source | `easyeda-pro format validate --file page.esch2` | `lceda-pro format validate --file page.esch2` |
-
-For scripts, bind the detected absolute path once instead of repeating the
-edition name:
-
-```bash
-# Replace with the executable returned by the detector.
-CLI="C:/Program Files/easyeda-pro/easyeda-pro.exe"      # international example
-# CLI="C:/Program Files/lceda-pro/lceda-pro.exe"        # mainland example
-
-"$CLI" --help
-"$CLI" doctor
-"$CLI" mode query
-"$CLI" open --path "C:/Users/<user>/Documents/EasyEDA-Pro/projects/MyBoard/MyBoard.eprj3"
-```
-
-- Use only the edition reported by the detector; never mix `easyeda-pro` and
-  `lceda-pro` in the same task or session.
-- When `onPath:false`, always use the quoted absolute `executable` path.
-- Windows executables are `easyeda-pro.exe` / `lceda-pro.exe`; in Git Bash or
-  PowerShell, the `.exe` suffix may be omitted when the command is on `PATH`.
 
 ## Hard facts
 
@@ -376,11 +199,7 @@ return res.value;
 
 ## Schematic layout defaults
 
-**A4 first.** For new drawings and requested full redraws without a fixed template, use landscape A4 and group related circuits on one sheet. Respect explicit paper sizes. Preserve the sheet structure for local changes. With EasyBoard, specify `schematic.sheetSize` when supported. Some custom backends start at A3 in `auto` mode. Check the saved frame.
-
-1. Arrange titled zones by power path and signal flow. Keep support components next to their ICs. Prefer short local wires and named cross-zone connections.
-2. Allow room for part numbers, net labels, wires, borders and the title block. Optimize wrapping and grouping before splitting across A4 sheets. Keep each loop together and verify cross-sheet connectivity. Do not increase the paper size automatically.
-3. After the final write, check the saved frame dimensions and rendered page. Changing only the displayed page-size text is insufficient. For a partial edit, do not run a full-page generator that rearranges unrelated objects.
+同一回路尽量同页，配套器件靠近所属芯片。区内优先短直连，跨区用网络名。留足位号、参数、标签和标题栏空间，逐页核对保存后的真实图框、导出图和跨页连接。禁止只改纸型文字或为局改重排全页。
 
 **原理图默认 A4 横向、单页分区。** 新设计和整页重绘无指定纸型或固定模板时，使用支持对应字段的 EasyBoard 后端须显式写入 `"schematic": {"layout": "zones", "sheetSize": "A4"}`。按电源入口与保护 → 电源转换，再按输入 → 调理 → 主控或处理 → 输出与负载填写 `blocks`，从左到右、从上到下排列，统一蓝灰分区标题栏，编号、中文功能名和主器件型号分级。器件对齐网格并统一留白，网络标签优先水平，设计备注统一放在分区左下角。先调整分组和换行，仍拥挤则按功能拆为多张 A4。不要自动换成 A3、A2 或缩字硬塞。用户明确指定的纸型和已有固定模板优先，局部修改保持原图页。
 

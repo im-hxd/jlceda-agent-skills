@@ -131,20 +131,7 @@ or in English:
 Review the current schematic.
 ```
 
-Claude Code reads [SKILL.md](SKILL.md), asks **which connection mode** to use
-and where the report should be saved, collects the data, runs the rules,
-reviews the netlist packet by packet, and tells you the final report path.
-
-Connection modes:
-
-| Mode | Adopt when | Requirement |
-| --- | --- | --- |
-| Bridge (`--source live`) | The project is open in a running EasyEDA editor | `easyeda-api-skill` Bridge + `run-api-gateway.eext` loaded |
-| CLI (`--source cli`) | You have a local/offline project file to review | Desktop client v4.1.70+ (built-in CLI) + the project's `.eprj3` path |
-
-The agent asks this question on every review unless you already named the mode
-or provided an exported `.enet` file (then offline `--source file` is used
-directly). It never guesses a mode or a project path.
+The agent follows [SKILL.md](SKILL.md). Supply the target, and it selects the source from the input. Exported `.enet` files stay offline. A local `.eprj3` uses the desktop CLI. A confirmed open project uses its connected Bridge. The agent asks only if the target is unclear, respects read limits, and reports the output path.
 
 Useful prompts:
 
@@ -157,10 +144,7 @@ Useful prompts:
 | Review one component | “重点看 U1” / “Focus on U1” |
 | Review an exported netlist | “审查 D:\designs\board.enet” / “Review D:\designs\board.enet” |
 
-Reports default to `tmp/schematic-review/<runId>/report.html` under the folder
-where the command runs; the agent asks for a destination first and falls back to
-this default only if you have no preference. Open that file in any browser; no
-server or network is required.
+The agent writes `report.html` to the requested directory or a new temporary run directory outside the project. Open it in a browser without a server.
 
 #### Option B — Command line
 
@@ -525,18 +509,7 @@ curl http://127.0.0.1:49620/health
 Review the current schematic.
 ```
 
-Claude Code 会读取 [SKILL.md](SKILL.md)，先询问**使用哪种连接模式**与报告输出目录，
-再自动完成取数、规则检查、逐包 AI 审查，最后告诉你报告路径。
-
-连接模式：
-
-| 模式 | 适用场景 | 前置条件 |
-| --- | --- | --- |
-| 桥接（`--source live`） | 已在运行中的 EasyEDA 编辑器里打开待审查工程 | `easyeda-api-skill` Bridge + 已加载 `run-api-gateway.eext` |
-| CLI（`--source cli`） | 审查本地 / 离线工程文件 | 桌面客户端 v4.1.70+（内置 CLI）+ 工程 `.eprj3` 路径 |
-
-除非你已经说明模式或直接提供 `.enet` 网表文件（此时直接走离线 `--source file`），
-否则每次审查都会先问这个问题；不会自行猜测模式或工程路径。
+AI 按 [SKILL.md](SKILL.md) 根据已给输入确定来源。`.enet` 离线读取，本地 `.eprj3` 使用桌面 CLI，已确认的当前工程使用已连接的 Bridge。仅在目标不明确时询问。审查遵守读取限制，结束后报告输出路径。
 
 常用说法：
 
@@ -549,10 +522,7 @@ Claude Code 会读取 [SKILL.md](SKILL.md)，先询问**使用哪种连接模式
 | 重点看某个器件 | “重点看 U1” |
 | 审查导出的网表 | “审查 D:\designs\board.enet” |
 
-报告默认写到运行目录下的
-`tmp/schematic-review/<runId>/report.html`；Claude Code 会先询问你希望保存到
-哪个目录，只有你表示无所谓时才使用默认位置。双击即可用浏览器打开，不需要
-服务器或网络。
+报告写入指定目录，未指定时在工程外建立临时运行目录。用浏览器打开 `report.html` 即可。
 
 #### 方式二：命令行
 

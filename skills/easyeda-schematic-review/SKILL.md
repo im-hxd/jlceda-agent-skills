@@ -37,55 +37,24 @@ or `openProject`.
 
 ## Quick start
 
-Resolve the source and output directory from the request first. Ask together only for unresolved choices.
+按用户指定的输入执行。未指定方式时按已有证据确定来源，不列模式菜单，不猜工程路径。只在目标无法确定时询问。材料不全时列出缺口，禁止擅自扩大访问范围。
 
-1. **Which connection mode to use** — unless the user already specified it:
+- 提供 `.enet`，使用 `--source file --netlist "<网表路径>"`，离线完成，不启动编辑器。
+- 指定本地 `.eprj3`，使用 `--source cli --project "<绝对路径>"`，遵守下方本地工程保护要求。
+- 明确审查已连接的当前项目且 Bridge 就绪，使用 `--source live`，按下方要求核对窗口。
 
-   | Mode | Ask when | Requirement |
-   | --- | --- | --- |
-   | Bridge (`--source live`) | The project is open in a running EasyEDA editor | `easyeda-api-skill` Bridge + `run-api-gateway.eext` loaded |
-   | CLI (`--source cli`) | The user has a local/offline project file | Desktop client v4.1.70+ (built-in CLI) + the `.eprj3` path |
+从工程目录外执行。`<来源参数>` 只替换为上面匹配的一项。输出写到用户指定的工程外目录，未指定时在工程外的临时目录创建独立运行目录。不得覆盖旧报告。只有用户明确要求且接受风险时才可输出到项目目录，永不修改工程数据。
 
-   If the review input is an exported `.enet` file, skip connection and edition questions and
-   use `--source file`. **Never guess the mode or a project path** — if the
-   request is just "review this schematic" without context, ask which mode and,
-   for CLI mode, for the absolute `.eprj3` path. For CLI mode only, when both desktop editions
-   (`lceda-pro` / `easyeda-pro`) are installed, also ask which one to drive.
-2. **Where the report should be written** — pass it as `--out <dir>`. Only fall
-   back to `tmp/schematic-review/<runId>` when the user says any location is
-   fine. Never write into the EasyEDA project directory unless the user
-   explicitly asks and accepts the risk.
-
-Run outside the EDA project directory. Replace `$SKILL_DIR` with this skill's directory
-(e.g. `D:\tempfile\test-skill\easyeda-schematic-review`):
-
-```bash
-# Targeted engineering review (rules + AI, pauses for packets)
-node "$SKILL_DIR/scripts/review.mjs" run --source live --mode standard --full --out <user-chosen-dir>
-
-# CLI mode: local .eprj3 project through the desktop client (no Bridge).
-# Ask the user for the project path first; never guess it.
-node "$SKILL_DIR/scripts/review.mjs" run --source cli --project "C:/path/MyBoard.eprj3" --mode standard --full --out <user-chosen-dir>
-
-# Fast rules-only review, one command
-node "$SKILL_DIR/scripts/review.mjs" run --source live --mode quick --out <user-chosen-dir>
-
-# Offline review from an exported netlist
-node "$SKILL_DIR/scripts/review.mjs" run --source file --netlist design.enet --mode standard --full --out <user-chosen-dir>
-
-# Resume after AI packets are written
-node "$SKILL_DIR/scripts/review.mjs" run --resume --full --out <runDir>
+```sh
+node "<skill-dir>/scripts/review.mjs" run <来源参数> --mode standard --full --out "<runDir>"
 ```
 
-Reports are written to `<runDir>/report.html`. Only use the default
-`tmp/schematic-review/<runId>` location when the user delegated the choice.
+按前述限制决定是否允许 AI 复核。受限时将 `--mode standard --full` 替换为 `--mode quick`，禁读详细内容。允许 AI 时按[复核流程](references/review-operations.md)完成每个包后再执行 `node "<skill-dir>/scripts/review.mjs" run --resume --full --out "<runDir>"`，核对最终 `report.html`。
 
 ## CLI mode (local .eprj3 project)
 
 `--source cli` reviews a local project through the EasyEDA Pro / 嘉立创EDA专业版
 desktop client's built-in CLI (v4.1.70+), with no Bridge and no gateway extension.
-Pick it when the user chose CLI mode in the Quick start question above, or when
-they point to a local project file.
 
 1. **Use the supplied path or ask for the absolute path of the local project** (`.eprj3`). Never
    guess or scan for it. If they give a project folder, use the `.eprj3` file inside.
@@ -106,7 +75,7 @@ they point to a local project file.
    editor APIs, exactly like Bridge mode.
 4. The CLI is auto-detected (`lceda-pro` / `easyeda-pro` on PATH or standard
    install locations); override with `--cli <exe>`. If both editions are installed,
-   ask the user which one to drive. `--cli-show` opens a visible window instead of
+   use the confirmed project edition. Ask only if ambiguous. `--cli-show` opens a visible window instead of
    headless.
 5. Opening the project may upgrade its file format to the current client version
    (`.eprj3` folder projects are two-way synced). Tell the user and recommend

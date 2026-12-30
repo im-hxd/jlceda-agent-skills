@@ -4,13 +4,7 @@
 
 ## ML-01 按板子需要选 2、4、6 或 8 层
 
-| 层数 | 用在什么情况下 | 原版 EasyBoard 默认分配，用户指定层序按 [EBX](../ebx.md) 执行 |
-| --- | --- | --- |
-| 2 | 密度低、关键回流能连续，板厂的双层工艺满足要求 | 顶底可走线，优先保留底层地 |
-| 4 | 外层足够布线，希望顶底信号各有近邻参考地 | L1/L4 走线，L2/L3 为 GND。USB 2.0 HS 可用已收录四层生产叠层 |
-| 6 | 需要两层额外信号通道，外层仍要保留各自参考地 | L1/L3/L4/L6 走线，L2/L5 为 GND。L3/L4 之间缺独立屏蔽面，检查高速长距离上下重叠 |
-| 8 | 需要给内层信号加屏蔽，或需要保留更多连续参考地 | L1/L3/L6/L8 走线，L2/L4/L5/L7 为 GND。板厂生产截面需确认 |
-
+按封装扇出、布线密度、回流和供电要求确定满足条件的层数。普通低密度板优先两层并保留连续底层地。四层按[多层板规则](../layout-rules.md#多层板规格-boardlayers468)落实。需要更多信号层时逐层明确邻近参考面，检查相邻信号层投影、回流及内层载流，禁止只按层数套模板。EBX 使用通孔，细间距、盲孔或背钻须核对生产能力和工具支持。 [TI 高速布局](https://www.ti.com/lit/an/spraar7j/spraar7j.pdf#page=11) · [JLCPCB 制造能力](https://jlcpcb.com/capabilities/pcb-capabilities/)
 层数由布线密度、封装扇出和回流共同决定。六层与八层的层数增加可以用来多放参考地。封装需要细间距孔、盲孔或背钻时，在设计前对照器件指南及板厂工艺，判断现有通孔路径能否实现。EasyBoard 的自动换层使用通孔。层数取舍属于工程判断。【经验】 [TI 高速布局 §§3.6–3.9](https://www.ti.com/lit/an/spraar7j/spraar7j.pdf#page=11) · [JLCPCB 制造能力](https://jlcpcb.com/capabilities/pcb-capabilities/)
 
 ## ML-02 整理生产叠层，再计算阻抗
@@ -47,14 +41,14 @@
 | DDR/LPDDR | 控制器与存储器型号、允许拓扑、分组时序、层分配、端接、训练和厂商验证用例 | [TI AM62x/AM62Lx DDR 指南](https://www.ti.com/lit/pdf/sprad06) |
 | ADC / 开关电源 | 敏感输入、时钟及开关回路的物理区域，供电负载阶跃和参考地 | [ADI AN-1142](https://www.analog.com/en/resources/app-notes/an-1142.html) · [TI SLVA959B](https://www.ti.com/lit/pdf/slva959) |
 
-EasyBoard 当前的受控差分自动布线和回读核对覆盖已收录四层、六层叠层上的 USB 2.0 HS 外层微带。表中的其他接口用于选资料、定约束与独立评审。接口限制按各器件和测试文件提取。【手册】【标准】
+受控差分按对应接口和真实生产叠层专项规划，逐段量实铜。表中数据用于查找资料，不作为其他器件的默认参数。
 
 ## ML-07 从计划到发版按证据核对
 
 | 阶段 | 找哪里 | 可以确认的内容 |
 | --- | --- | --- |
-| 方案 / 离线 | `easyboard fab`、`easyboard plan`、`routing_plan.json` | 生产叠层候选、规划的信号层和参考地、内层载流限制 |
-| EDA 回读 | `pcb_stackup`、`pcb_route` 或 `pcb_reroute` 的 `routed` / `fills`、`pcb_stitch` | 实际铜层、实际走线和已生成的参考铜皮、最终 DRC。按物理层顺序映射，EDA 层 ID 15 开始对应 L2 |
+| 方案 / 离线 | `easyboard fab`、实际工单与候选路径 | 生产叠层、物理层用途、信号层和回流、内层载流 |
+| EDA 回读 | 重开后 `saved.json`、`stack`、`verify` 与最终 DRC | 按物理层序核对实际线、孔和填铜，不把编辑器 ID 当物理层号 |
 | 差分回读 | `differential_check`，发版目录 `impedance.json` | 声明差分对几何与沿线参考地、换层回流、叠层读回提示。对照生产截面解释结果 |
 | 本地发版 | `release.json` 和实际 Gerber/钻孔 | 逐层确认铜文件、未走线或铺铜的内层、参考地的实际铜皮，检查层序、板框、孔属性及发版来源 |
 | 板厂与样板 | 板厂生产叠层确认、每条受控截面的 coupon TDR、实际板卡电气测试 | coupon 验证该批受控几何。实际链路的孔、连接器、端接和发射质量由板级信号测试覆盖；USB 2.0 HS 按 USB-IF 的测试条件和夹具验证 |
