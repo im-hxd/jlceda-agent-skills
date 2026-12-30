@@ -23,8 +23,28 @@
 从安装后的稳定目录运行 python <easyboard目录>/scripts/ebx_gate.py install，为当前用户的 easyboard 命令启用 EBX，保留原版备份。只处理本用户的 EasyBoard 启动器，不动共享环境。已接管同一份 Skill 时仅核验。
 在当前 AI 实际使用的终端运行同一脚本的 status 和 easyboard ebx doctor，报告命令路径、EBX 路径、解释器、上游模块和恢复方法。路径不一致或未接管时说明原因，不能宣称已启用。不要为验证安装而创建或修改 EDA 工程。
 检查绘图所需的 EasyBoard 和嘉立创 EDA 专业版 CLI，以及离线网表审查所需的 Node.js 18+。
-缺少依赖时只给安装建议。
+以上必需依赖缺失时给出安装建议。
+另检查可选的 ngspice。已有可用版本就复用。缺少时让我选择安装或跳过，跳过不影响绘图。选安装时从官方发行包或系统包管理器安装，确保 EasyBoard 能找到控制台程序，并用临时电路验证，报告结果。
 ```
+
+### 可选安装 ngspice
+
+用于直流工作点仿真。运行 `easyboard ebx doctor` 查看 EasyBoard 实际找到的程序。缺少时仍可画图，报告应标明跳过仿真。
+
+- Windows 从 [ngspice 官网](https://ngspice.sourceforge.io/download.html) 下载 64 位发行包，解压并保留完整目录。EasyBoard 可直接识别 `C:\Spice64\bin\ngspice_con.exe`。自定义目录可用下面的 PowerShell 命令，换成实际路径。
+- macOS 用 `brew install ngspice`，Ubuntu / Debian 用 `sudo apt install ngspice`。安装后用 `ngspice -v` 检查版本。
+
+```powershell
+$exe = 'C:\Spice64\bin\ngspice_con.exe'
+& $exe -v
+if ($LASTEXITCODE -eq 0) {
+    $env:EASYBOARD_NGSPICE = $exe
+    [Environment]::SetEnvironmentVariable('EASYBOARD_NGSPICE', $exe, 'User')
+    easyboard ebx doctor
+}
+```
+
+已有终端或 AI 客户端可能需要重启才能读到新环境变量。用 `easyboard sim spec.json` 验证模型，离线方法见[仿真与外部激励](skills/easyboard/references/ebx.md#仿真与外部激励)。检查实际工作点、模型假设和未覆盖项目。仿真不能替代样机测量。
 
 ## 默认设计规则
 
@@ -41,15 +61,15 @@
 | 环节 | 主要约束 |
 | --- | --- |
 | [选型](skills/easyboard/references/engineering-rules.md#选型) | 优先成熟、通用的国产方案。贴片阻容优先英制 0603，核对降额和有效容量。立创库用于核对料号、符号和封装，自购优先淘宝，嘉立创贴装另核库别及库存。 |
-| [原理图](skills/easyboard/references/layout-rules.md#原理图排版六项规范) | A4 横向单页分区优先。先排电源入口、保护和转换，再沿输入、调理、主控、输出分区。统一蓝灰标题栏、编号和标注，同区相邻同网地脚优先共用短地线。先调整分组和换行，仍拥挤再按功能拆成多张 A4。 |
-| [PCB 布局](skills/easyboard/references/layout-rules.md#放置顺序与复核) | 先定结构和接口，再放密脚器件及关键外围。重复通道核对针序和极性，兼顾热源、测温位置、探针及返修空间。 |
+| [原理图](skills/easyboard/references/layout-rules.md#原理图排版六项规范) | A4 横向单页紧凑分区优先。密脚电源符号按组避让，必要时阶梯引出。先排电源入口、保护和转换，再沿输入、调理、主控、输出分区。统一蓝灰标题栏、编号和标注，同区相邻同网地脚优先共用短地线。先调整分组和换行，仍拥挤再按功能拆成多张 A4。 |
+| [PCB 布局](skills/easyboard/references/layout-rules.md#放置顺序与复核) | 默认紧凑布局。无固定尺寸用 `board.auto: true`，比较合格方案的面积和飞线长度。固定板框保持原尺寸。先定结构和接口，再放密脚器件及关键外围。重复通道核对针序和极性，兼顾热源、测温位置、探针及返修空间。 |
 | [PCB 布线](skills/easyboard/references/routing-guide.md#普通-mcu-板布线偏好) | 统一用 EBX 自主布线，直线优先，转向用 45° 倒角。先布电源和关键回路，再分组补齐普通网络。受阻时定位未连端点和通道，禁止回退到整板自动布线。 |
 
 ## EBX 增强程序
 
 六个 Skill 共用 [EBX](skills/easyboard/scripts/ebx.py)。**启用一次，之后直接说设计需求即可。** Gemini、Claude、Codex 或普通终端只要调用同一个 `easyboard`，都会经过 [EBX 命令入口](skills/easyboard/scripts/ebx_cli.py)。上游 EasyBoard 继续负责器件库、工程管理和原生接口。
 
-EBX 按符号、引线和标签的几何范围检查排版，最终仍需逐页复核导出图。布线先离线规划，支持多端连接、换层、平面引出和避障。超时保留已生成的候选路径，便于定位未连端点。
+EBX 尝试区内换行、跨区错排和标题栏左侧可用空间，按符号、引线和标签的几何范围检查排版，最终仍需逐页复核导出图。布线对接近 90° 整数倍的焊盘角度容忍浮点误差，真实斜焊盘仍保守避让。先离线规划，支持多端连接、换层、平面引出和避障。超时保留已生成的候选路径，便于定位未连端点。
 
 ### 一次启用与恢复
 
@@ -69,11 +89,12 @@ easyboard ebx doctor
 | `easyboard plan` | 只比较摆位。原版 `--stage all` 也会限制为 placement。 |
 | `easyboard route before.json job.json patch.json` | 调用 EBX 离线规划，按工单核对叠层。写铜另走 `easyboard ebx apply ... --write`。 |
 | `build --stage route`、`reroute` | 在启动编辑器前拒绝，返回非零并提示准备快照和工单。 |
+| `easyboard sim` 和构建内仿真 | 按同版符号核对双脚 LED 的 A/K。外部输入需要显式写 `netProps.IN1.simVoltageV`，源内阻可用 `simResistanceOhm` 指定。 |
 | 查料、审查、网表等 | 保留上游解析和输出。增强命令见 `easyboard ebx --help`。 |
 
 **范围与恢复**　接管对使用该启动文件的所有调用者生效。另一个环境的同名命令、`python -m easyboard`、直接调用 Python API 或 EDA 原生 CLI 均不经过此入口。仅复制 Skill 不会改动命令。移动或删除 Skill 前，运行 `python skills/easyboard/scripts/ebx_gate.py uninstall` 恢复原启动器。重装上游后先查 `status`，若原版覆盖入口，再运行 `install`。安装或回读异常时保留备份和错误信息。
 
-[运行命令、工单示例与能力边界](skills/easyboard/references/ebx.md) · [离线回归用例](tests/test_ebx.py)
+[运行命令、工单示例与能力边界](skills/easyboard/references/ebx.md) · [离线回归用例](tests/test_ebx.py) · [紧凑排版、布局及仿真测试](tests/test_compact.py)
 
 `build` 会执行上游工程写入，整板模式停在布局阶段。铜线与覆铜按 `snapshot → route → apply --write → verify` 单独处理。已有错误覆铜不会被静默覆盖。图面估算、候选路径和 DRC 仍需结合真实渲染、平面连续性、时序及载流复核。整板交付前核实实际铜层、未连、DRC 和独立复审结果。
 

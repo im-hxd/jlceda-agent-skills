@@ -44,9 +44,12 @@ class Grid:
             for p in part["pads"]:
                 x, y = p["x"], p["y"]
                 w, h = number(p["w"], "pad"), number(p["h"], "pad")
-                if p.get("rot", 0) % 90:
+                angle = number(p.get("rot", 0), "rot", False)
+                turns = round(angle / 90)
+                # Editor degree conversions introduce ulp-scale noise around quadrant turns.
+                if abs(angle - 90 * turns) > 1e-7:
                     w = h = hypot(w, h)
-                elif round(p.get("rot", 0) / 90) % 2:
+                elif turns % 2:
                     w, h = h, w
                 self.add(p.get("net"), p["layer"], x - w / 2, y - h / 2, x + w / 2, y + h / 2, 0, "pad")
                 key = ref + "." + str(p["num"])

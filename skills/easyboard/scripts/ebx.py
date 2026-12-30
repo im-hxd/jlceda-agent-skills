@@ -117,6 +117,10 @@ def build(argv):
 def routing_disabled():
     """Refuse an implicit route=True even if an upstream command changes its defaults."""
     import easyboard.pipeline as pipeline
+    from easyboard import sim
+    from easyboard.design import pcb_place
+    from ebxlib import placement, simulation
+    from functools import partial
 
     def require_off(fn):
         @wraps(fn)
@@ -128,10 +132,17 @@ def routing_disabled():
         return checked
 
     original = pipeline.build, pipeline.modify
-    pipeline.build, pipeline.modify = map(require_off, original)
+    planners = pipeline.plan_pcb, pcb_place.plan_pcb
+    models = sim.build_model, sim.simulate
     try:
+        pipeline.build, pipeline.modify = map(require_off, original)
+        pipeline.plan_pcb, pcb_place.plan_pcb = (partial(placement.compact, fn) for fn in planners)
+        sim.build_model = partial(simulation.model, models[0])
+        sim.simulate = partial(simulation.simulate, models[1])
         yield
     finally:
+        sim.build_model, sim.simulate = models
+        pipeline.plan_pcb, pcb_place.plan_pcb = planners
         pipeline.build, pipeline.modify = original
 
 
@@ -196,7 +207,9 @@ def run(argv):
             "CLI",
             shutil.which("lceda-pro") or shutil.which("easyeda-pro") or "PATH 未找到",
         )
+        from easyboard.sim import find_ngspice
         print("增强排版接口可用。未启动编辑器。")
+        print("ngspice（可选）", find_ngspice() or "未检测到，将跳过直流仿真")
     elif a.cmd == "plan":
         from easyboard.design.lint import floating_pins
         from easyboard.design.spec import DesignSpec

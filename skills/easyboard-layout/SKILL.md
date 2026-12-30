@@ -7,7 +7,7 @@ description: 在嘉立创 EDA 专业版中单独做 PCB 布局、摆放器件、
 
 **[EBX 增强流程](../easyboard/references/ebx.md)**　布置前按用户要求记录自顶向下层用途与参考面，为电源分区、过孔和跨层回流留空间。回读层数及物理顺序。只做布局时不调用布线或写铜，未铺铜的层标为待实现。
 
-从同版原理图和 PCB 取得板名、器件与网络，有同版 `spec.json` 时一并核对。按 [布局规则](../easyboard/references/layout-rules.md) 确定机械边界、插拔空间、关键回路和分区，按结构定位、关键回路、其余器件的顺序离线试排，优先采用满足约束且回路短的布局。仅在通道或装配受阻时调整。确需整阶段重排时，向用户说明将清除旧板框、布线、过孔、覆铜以及其中的手工内容，取得授权后才追加 `--relayout`。
+从同版原理图和 PCB 取得板名、器件与网络，有同版 `spec.json` 时一并核对。按 [布局规则](../easyboard/references/layout-rules.md) 确定机械边界、插拔空间、关键回路和分区，按结构定位、关键回路、其余器件的顺序离线试排，默认采用[紧凑布局](../easyboard/references/ebx.md#紧凑摆位)，无固定尺寸时用 `board.auto: true`。固定板框内优化回路和通道，保留指定外形与坐标。确需整阶段重排时，向用户说明将清除旧板框、布线、过孔、覆铜以及其中的手工内容，取得授权后才追加 `--relayout`。
 
 实际布局遵守[工程约束](../easyboard/references/engineering-rules.md)的“PCB 布局”“CLI 与验收”。按[放置顺序](../easyboard/references/layout-rules.md#放置顺序与复核)先锁定结构和参考面，再排密脚区和关键回路。核对重复通道脚序、散热与维修空间，最后优化紧凑度和丝印。仅维护规则时不执行布局流程。 按[相关实例](../easyboard/references/routing-cases.md)在摆位时预留接口泄放、换流与独立采样路径。
 

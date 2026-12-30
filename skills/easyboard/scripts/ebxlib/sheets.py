@@ -19,45 +19,114 @@ def hit(a, b):
     return all(a[i] < b[i + 2] and b[i] < a[i + 2] for i in (0, 1))
 
 
-def terminal(d, pin, net, owner):
-    """Try alternate stub lengths and flag rotations. Text may start at the midpoint."""
+def candidates(pin, net):
+    """Keep signal labels straight. Fan out flags with a single orthogonal bend."""
     x, y, side = pin
     dx, dy = sch.OUT[side]
     kind = "Ground" if sch.is_ground(net) else "Power" if sch.is_power(net) else None
-    size = span(net)
     normal = {"top": "up", "bottom": "down"}.get(side, side)
-    for length in range(20, max(260, size * 2 + 150), 10):
-        X, Y = x + dx * length, y + dy * length
-        path = box(x, y, X, Y)
-        wire = (path[0] - 0.6, path[1] - 0.6, path[2] + 0.6, path[3] + 0.6)
-        if kind:
-            dirs = list(
-                dict.fromkeys(([("down" if kind == "Ground" else "up"), normal] if dx else [normal]))
-            )
-            candidates = [(sch.flag_rect(kind, X, Y, direction, net), direction) for direction in dirs]
-        else:
+    size = span(net)
+    if not kind:
+        for length in range(20, max(260, size * 2 + 150), 10):
+            X, Y = x + dx * length, y + dy * length
             m, n = (x + X) / 2, (y + Y) / 2
-            # Reserve both centered and left-aligned variants of the EDA label.
             label = (m - size / 2, y + 1, m + size, y + 9) if dx else (x - 9, n - size, x + 9, n + size)
-            candidates = [(label, None)]
-        for rect, direction in candidates:
-            if any(
-                hit((rect[0] - 0.5, rect[1] - 0.5, rect[2] + 0.5, rect[3] + 0.5), o)
-                or (o[4] != owner.rsplit(".", 1)[0] and hit(wire, o))
-                for o in d.rects
-            ):
+            yield [[x, y], [X, Y]], label, None
+        return
+
+    preferred = "down" if kind == "Ground" else "up"
+    for reach in range(20, max(260, size * 2 + 150), 10):
+        for shift in (0, -20, 20, -30, 30, -40, 40, -60, 60):
+            length = reach - abs(shift)
+            if length < 20:
                 continue
-            w = {"line": [[x, y], [X, Y]]}
-            if kind:
-                d.flags.append(
-                    dict(type=kind, net=net, x=X, y=Y, rotation=sch.FLAG_ROT[kind][direction])
-                )
-            else:
-                w["net"] = net
-            d.wires.append(w)
-            d.rects.extend([(*wire, owner), (*rect, owner)])
-            return
-    raise ValueError(f"{d.name} {owner} {net} 无安全标注空间，请拆开支路或调整引脚方向")
+            X, Y = x + dx * length, y + dy * length
+            path = [[x, y], [X, Y]]
+            if shift:
+                X, Y = X + abs(dy) * shift, Y + abs(dx) * shift
+                path.append([X, Y])
+            dirs = [preferred, normal] if dx else [normal]
+            for direction in dirs:
+                if shift and direction == preferred and dx and (shift > 0) != (preferred == "up"):
+                    continue  # a backwards flag would cover its own incoming wire
+                flag = dict(type=kind, net=net, x=X, y=Y, rotation=sch.FLAG_ROT[kind][direction])
+                yield path, sch.flag_rect(kind, X, Y, direction, net), flag
+
+
+def wire_box(a, b):
+    x, y, X, Y = box(*a, *b)
+    return x - 0.6, y - 0.6, X + 0.6, Y + 0.6
+
+
+def terminals(d, todo):
+    # Reserve the first two grid steps of every exit. Solve signals first, then
+    # neighbouring flags jointly. Try the alternate sweep before giving up.
+    groups = {}
+    for (ref, num), pin, net in todo:
+        key = (sch.is_ground(net) or sch.is_power(net), ref, pin[2])
+        groups.setdefault(key, []).append((pin, net, ref + "." + num))
+    pending = {}
+    for pin, _, owner in (item for group in groups.values() for item in group):
+        x, y, side = pin
+        dx, dy = sch.OUT[side]
+        pending[owner] = (*wire_box((x, y), (x + 20 * dx, y + 20 * dy)), owner)
+
+    for key in sorted(groups):
+        group = sorted(groups[key], key=lambda q: (q[0][1], q[0][0]))
+        obstacles = d.rects + list(pending.values())
+        for _, _, owner in group:
+            del pending[owner]
+
+        def solve(order):
+            # Iterative backtracking, bounded even for large connector banks.
+            stack = []
+            trials = 0
+            while len(stack) < len(order):
+                pin, net, owner = order[len(stack)]
+                choices = iter(candidates(pin, net))
+                while True:
+                    for path, rect, flag in choices:
+                        trials += 1
+                        if trials > 6000:
+                            return None
+                        wires = [wire_box(a, b) for a, b in zip(path, path[1:])]
+                        area = (rect[0] - .5, rect[1] - .5, rect[2] + .5, rect[3] + .5)
+                        if any(
+                            hit(area, o) or (o[4] != key[1] and any(hit(w, o) for w in wires))
+                            for o in obstacles if o[4] != owner
+                        ):
+                            continue
+                        mark = len(obstacles)
+                        obstacles.extend((*r, owner) for r in [*wires, rect])
+                        stack.append((choices, mark, path, net, flag))
+                        break
+                    else:
+                        if not stack:
+                            return None
+                        choices, mark, *_ = stack.pop()
+                        del obstacles[mark:]
+                        pin, net, owner = order[len(stack)]
+                        continue
+                    break
+            return stack
+
+        base = len(obstacles)
+        for order in (group, group[::-1]):
+            del obstacles[base:]
+            result = solve(order)
+            if result:
+                break
+        if not result:
+            raise ValueError(f"{d.name} {key[1]} {key[2]} 侧无安全标注空间，请拆开支路或调整引脚方向")
+        d.rects.extend(obstacles[base:])
+        for _, _, path, net, flag in result:
+            d.wires.append({"line": path} if flag else {"line": path, "net": net})
+            if flag:
+                d.flags.append(flag)
+
+
+def terminal(d, pin, net, owner):
+    terminals(d, [(owner.rsplit(".", 1), pin, net)])
 
 
 def clusters(spec, geom, refs, title, owners):
@@ -120,10 +189,7 @@ def clusters(spec, geom, refs, title, owners):
         todo = [
             (key, pin, net) for key, (pin, net) in pins.items() if key[0] in group and key not in linked
         ]
-        # Place dense signal labels before choosing the power symbols' offsets.
-        todo.sort(key=lambda t: (sch.is_ground(t[2]) or sch.is_power(t[2]), t[1][1], t[1][0]))
-        for (r, num), pin, net in todo:
-            terminal(d, pin, net, r + "." + num)
+        terminals(d, todo)
         yield d
 
 
@@ -135,7 +201,7 @@ def options(title, items, W, H):
         x, y = floor(a / 10) * 10, ceil(e / 10) * 10
         cells.append((d, x, y, ceil((c - x) / 10) * 10, ceil((y - b) / 10) * 10))
     variants = {}
-    for cap in range(W - 30, 0, -20):
+    for cap in range(W - 40, 0, -10):
         x = y = row = 0
         group = []
         width = max(50 + span(title), 0)
@@ -162,27 +228,49 @@ def options(title, items, W, H):
 
 
 def pack(choices, W, H, separate):
-    # Beam search over row breaks, zone shapes and page breaks, retaining block order.
-    states = [(1, 0, 0, 0, [])]
-    for variants in choices:
-        found = {}
-        for page, x, y, row, path in states:
-            starts = [(page, x, y, row)] if not (separate and path) else []
-            if path:
-                starts.append((page + 1, 0, 0, 0))
-                if not separate:
-                    starts.append((page, 0, y + row + 20, 0))
-            for p, X, Y, rh in starts:
-                for w, h, group in variants:
-                    if X + w <= W and Y + h <= H:
-                        key = (p, X + w + 20, Y, max(rh, h))
-                        found.setdefault(key, path + [(p, X, Y, w, h, group)])
-        states = [
-            (*k, found[k]) for k in sorted(found, key=lambda k: (k[0], k[2] + k[3], k[1], k[2]))[:192]
-        ]
-    if not choices:
-        raise ValueError("无分区")
-    return states[0][-1]
+    """Ordered skyline search. Keep the title block and a 10-unit gutter clear."""
+    if not choices or any(not v for v in choices):
+        raise ValueError("无可用分区")
+    # X and Y are relative to the upper left of the drawing area.
+    # Each step starts at the left edge or beside an earlier rectangle.
+    # Nondecreasing Y preserves reading order while allowing unequal row heights.
+    def search(gap):
+        states = [(1, (), [])]
+        for variants in choices:
+            found = {}
+            for page, taken, path in states:
+                starts = [(page + 1, (), 0)] if path else []
+                if not (separate and path):
+                    starts.extend((page, taken, x) for x in sorted({0, *(r[2] + gap for r in taken)}))
+                for p, boxes, x in starts:
+                    for w, h, group in variants:
+                        if x + w > W:
+                            continue
+                        y = max((b + gap for a, _, c, b in boxes if x < c + gap and a < x + w + gap),
+                                default=0)
+                        if boxes:
+                            y = max(y, boxes[-1][1])
+                        # On A4 the short area left of the title is also usable.
+                        limit = H + 180 if x + w <= W - 720 else H
+                        if y + h > limit:
+                            continue
+                        new = boxes + ((x, y, x + w, y + h),)
+                        found.setdefault((p, new), path + [(p, x, y, w, h, group)])
+            def score(state):
+                p, boxes = state
+                bottom = max(b for _, _, _, b in boxes)
+                return p, bottom, boxes[-1][1], max(c for _, _, c, _ in boxes)
+            states = [(p, boxes, found[p, boxes]) for p, boxes in sorted(found, key=score)[:192]]
+            if not states:
+                raise ValueError("分区超出图框")
+        return states[0][2]
+
+    best = search(20)
+    if not separate and best[-1][0] > 1:
+        smaller = search(10)
+        if smaller[-1][0] < best[-1][0]:
+            best = smaller
+    return best
 
 
 def plan(spec, geom, mode="zones", blocks=None):

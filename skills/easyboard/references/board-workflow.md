@@ -17,7 +17,7 @@
 | 电源选型 | `easyboard circuit power vin=5 vin_min=4.4 vout=3.3 current_ma=300` | 在低压差稳压器与降压芯片中选，并给出每个候选的理由 |
 | 硬件计算 | `easyboard calc list`；`calc buck vin=200 vout=100 iout=10 fsw=100k l=100u rds_hs=20m rds_ls=20m tr=25n tf=15n`；`calc derate mosfet-vds rated=650 stress=480`；`calc ecap-life …`；`calc deadtime …`；`calc i2c-pullup vdd=3.3 cb=100p mode=fast`；`calc adc-source bits=12 ts=10u cadc=5p rain=1k` | 占空比、电感纹波与有效值、损耗、效率、降额、电解寿命、死区下限、I²C 上拉范围、ADC 最大源阻抗；数值一律由程序算，不心算（见「硬件知识」） |
 | 检查规格 | `easyboard lint spec.json [--parts parts.json]` | 错误必须改，建议尽量补；给 `--parts`（`easyboard parts --json C… > parts.json`）时同时核对器件降额 D01–D11：电容耐压、二极管、TVS（含钳位电压对同网络器件）、MOSFET、保险丝、稳压器输入与电流、降压电感饱和电流、电阻最坏功耗（上下拉、总线终端）；查不到应力的列为「跳过」并写明原因 |
-| 仿真电源 | `easyboard sim spec.json` | 电压、稳压器余量 / 功耗、LED 电流等几行结果（`build` 也会自动跑） |
+| 仿真电源 | `easyboard sim spec.json` | 电压、稳压器余量 / 功耗、LED 电流等几行结果（装有 ngspice 时随构建运行，见[激励和极性](ebx.md#仿真与外部激励)） |
 | 增强构建，布线另按 [EBX](ebx.md) 执行 | `easyboard build spec.json --stage board --target modify --decide agent`（已有工作板整板改版，其他目标见流程） | 每步一行，最后是十几行摘要（含 `derating` 降额核对一步，不通过只标 ⚠，不阻塞） |
 | 看结果 | `easyboard summary [运行目录] [--board 名]` | 同上摘要；失败时列出关键细节 |
 | 备齐评审证据 | `easyboard review --spec spec.json --read-symbols`；`easyboard review <运行目录> --spec spec.json [--release 目录] [--pins 位号 …]` | 草案检查；或读回的悬空脚、实际引脚网络、同版发版来源和原始文件路径 |
@@ -70,7 +70,7 @@
    把可核对的约束交给设计。Gerber 齐全和 DRC 通过只说明对应检查的结果。
    **先定结构，再排关键回路。** 从外壳和所选封装图确定插口、拨杆、指示窗、安装孔及天线净空。连接器、开关、按键和独立天线按位号识别；
    需要靠边的板载天线模块或指示灯写 `edge`。按手册布置去耦、晶振、电源和接口保护，给差分与回流留通道。用实际外形和铜层复核。 [放置顺序与复核](layout-rules.md#放置顺序与复核)
-   **先保证能装、能焊、能调试。** 按约束保留外形、孔位和开口，各边尺寸上限分别满足。无固定尺寸时用 `board.auto: true` 和实际封装确定初版。确有尺寸目标或明显浪费时才离线比较[紧凑板框](layout-rules.md#紧凑板框)，保留插拔、测试、手焊及返修空间。
+   **先保证能装、能焊、能调试。** 按约束保留外形、孔位和开口，各边尺寸上限分别满足。无固定尺寸时用 `board.auto: true` 和实际封装确定初版。默认离线比较[紧凑板框](layout-rules.md#紧凑板框)，保留插拔、测试、手焊及返修空间。
    用 `edge` 指定结构要求的板边（`left` / `right` / `top` / `bottom`），用 `near` 指定主芯片去耦的目标焊盘。
    安装图或封装要求精确对位时，用固定板框和 `atMm`、`rotation`，并在设计说明记录相关位号、位置和依据。改板时区分必须对准机壳的位置、需要保留相对位置的关键回路和可重新摆放的器件。已验证的局部几何可成组平移或旋转，也可自行提出其他布局，用相同负载、真实封装和最终铜线比较。
 4. **预审电气，再执行并回读。** 每轮写入前运行 `easyboard review --spec spec.json --read-symbols`，按[独立设计评审](design-review.md)自动派遣电气子 Agent，依据需求和手册独立核对关键路径，收取预审结论。离线时用 `--symbols` 读取同料号的已有符号记录，缺覆盖的脚号列为待核。确认缺陷先改规格。按范围生成工程。涉及布线时先读[自主布线](routing-guide.md#自主布线)，先确定关键路径及保留策略。布局与布线分开执行，禁止调用整板自动布线。用读回的 `netlist.enet` 和关键原理图图页核对第 3 步从需求和资料推导出的连接，`verify_netlist` 的结果用于核对编辑器是否落实规格。
