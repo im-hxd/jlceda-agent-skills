@@ -1,11 +1,11 @@
 """Bounded octilinear A* for additive routing. All units are editor mil."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from heapq import heappop, heappush
 from math import ceil, floor, hypot, sqrt
 from time import monotonic
 
-from .layers import check, number, rect
+from .layers import check, number, rect, physical
 
 DIR = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1)]
 
@@ -31,6 +31,11 @@ class Grid:
             raise ValueError("网格过细或孔径超出板框")
         if self.hole >= self.dia:
             raise ValueError("过孔外径须大于孔径")
+        self.ring = number(job.get("minAnnularMil", 0), "minAnnularMil", False)
+        if self.ring < 0 or (self.dia - self.hole) / 2 < self.ring:
+            raise ValueError("工单孔环不足")
+        self.blocked = Counter()
+        self.order = list(stack)
         self.bounds = (a, b, c, d)
         self.layers = [l for l, r in stack.items() if r in ("TOP", "BOTTOM", "SIGNAL")]
         self.index = defaultdict(list)
@@ -57,8 +62,14 @@ class Grid:
         for q in data["lines"]:
             self.add(q["net"], q["layer"], q["x0"], q["y0"], q["x1"], q["y1"], q["width"] / 2, "line")
         for q in data["vias"]:
-            if q.get("type", 0) != 0:
+            if q.get("type") != 0:
                 raise ValueError("暂不支持盲埋孔")
+            if (
+                "hole" not in q
+                or number(q["hole"], "钻径") >= number(q["d"], "孔外径")
+                or (q["d"] - q["hole"]) / 2 < self.ring
+            ):
+                raise ValueError("已有过孔钻径缺失或孔环不足，请重新 snapshot")
             self.add(q["net"], 12, q["x"], q["y"], q["x"], q["y"], q["d"] / 2, "via")
         for q in job.get("keepouts", []):
             self.add(None, 12, *rect(q), 0, "keepout")
@@ -77,6 +88,7 @@ class Grid:
     def clear(self, net, l, x, y, r):
         a, b, c, d = self.bounds
         if min(x - a, y - b, c - x, d - y) < r + self.edge:
+            self.blocked["board edge"] += 1
             return False
         gap = r + self.gap
         for cell in self.cells(x - gap, y - gap, x + gap, y + gap):
@@ -87,6 +99,7 @@ class Grid:
                 if n == net and (l != 12 or kind == "line"):
                     continue
                 if distance(x, y, obj) < gap:
+                    self.blocked[f"{kind} {n} @ {obj[2]:g},{obj[3]:g} layerId={z}"] += 1
                     return False
         return True
 
@@ -102,7 +115,7 @@ class Grid:
             else [self.order[i - 1] for i in link["L"] if type(i) == int and 1 <= i <= len(self.order)]
         )
         if "L" not in link:
-            layers = [1, 2]  # Inner signal layers require a deliberate choice.
+            layers = [self.order[0], self.order[-1]]  # Inner signal layers require a deliberate choice.
         if (
             not layers
             or not set(layers) <= set(self.layers)
@@ -151,7 +164,18 @@ class Grid:
                 dx, dy = abs(i - tx), abs(j - ty)
                 h = 10 * max(dx, dy) + 4 * min(dx, dy)
             else:
-                h = 0
+                h = min(
+                    10
+                    * max(
+                        0,
+                        a + self.dia / 2 - i * pitch,
+                        i * pitch - c + self.dia / 2,
+                        b + self.dia / 2 - j * pitch,
+                        j * pitch - d + self.dia / 2,
+                    )
+                    / pitch
+                    for a, b, c, d in regions
+                )
             prev[pt], dist[pt] = parent, cost
             heappush(heap, (cost + h, cost, pt))
 
@@ -161,9 +185,9 @@ class Grid:
             _, cost, pt = heappop(heap)
             if cost != dist[pt]:
                 continue
-            self.visits += 1
-            if self.visits > self.limit or monotonic() > self.deadline:
+            if self.visits >= self.limit or monotonic() > self.deadline:
                 raise ValueError(f"{net} 已达搜索上限，保留已规划路径，请局部调整")
+            self.visits += 1
             i, j, l = pt
             x, y = i * pitch, j * pitch
             if plane is None:
@@ -245,6 +269,73 @@ def links_for(job, grid):
     return result
 
 
+def dedup(lines, existing):
+    """Subtract same-net, same-width collinear intervals without modifying existing tracks."""
+    spans = defaultdict(list)
+    result = []
+    old = [[t[k] for k in ("net", "layer", "x0", "y0", "x1", "y1", "width")] for t in existing]
+    for idx, (net, l, x, y, X, Y, w) in enumerate(old + lines):
+        vertical = x == X
+        if not vertical and y != Y and abs(abs(X - x) - abs(Y - y)) > 1e-8:
+            if idx >= len(old):
+                raise ValueError("非 45° 线段")
+            continue
+        slope = 0 if vertical or y == Y else (1 if (Y - y) * (X - x) > 0 else -1)
+        offset = x if vertical else y - slope * x
+        key = net, l, w, vertical, slope, round(offset, 8)
+        start, end = sorted((y, Y) if vertical else (x, X))
+        todo = [(start, end)]
+        if idx >= len(old):
+            for left, right in spans[key]:
+                todo = [
+                    (p, q)
+                    for a, b in todo
+                    for p, q in ((a, min(b, left)), (max(a, right), b))
+                    if q - p > 1e-8
+                ]
+            for a, b in todo:
+                coords = [x, a, x, b] if vertical else [a, slope * a + offset, b, slope * b + offset]
+                result.append([net, l, *coords, w])
+        spans[key].append((start, end))
+    return result
+
+
+def silk_plan(data, job, vias, errors):
+    mode = job.get("silk", "preserve" if data["lines"] or data["vias"] else "auto")
+    if mode not in ("auto", "preserve"):
+        raise ValueError("silk 仅支持 auto 或 preserve")
+    if mode == "auto" and "silk" in job and "silk" not in data:
+        errors.append("丝印数据缺失，需重新 snapshot")
+    if mode == "preserve" or "silk" not in data:
+        return []
+    from easyboard.design.silk import plan_designators, check_designators
+    from copy import deepcopy
+
+    pads = deepcopy(data["pads"])
+    a, b, c, d = data["outline"]
+    holes = deepcopy(data["vias"]) + [dict(x=x, y=y, d=dia) for _, x, y, _, dia in vias]
+    for q in holes + [p for part in pads.values() for p in part["pads"]]:
+        q["x"] -= a
+        q["y"] -= b
+    for ref in sorted(pads):
+        attr = data["silk"].get(ref) or {}
+        if attr.get("side") != 1 or attr.get("layer") != 3:
+            errors.append(f"{ref} 无可确认顶面位号，需保留原丝印并单独复核")
+            return []
+    board = c - a, d - b
+    planned = plan_designators(dict(sorted(pads.items())), holes, board)
+    if planned["hidden"]:
+        errors.append("位号无安全位置，禁止自动隐藏 " + str(planned["hidden"]))
+    items = planned["items"]
+    if {q["ref"] for q in items} != set(pads):
+        errors.append("丝印计划位号不完整")
+    errors.extend(check_designators(items, pads, holes, board))
+    for q in items:
+        q["x"] += a
+        q["y"] += b
+    return items
+
+
 def propose(data, job):
     stack, zones, errors = check(data, job, False)
     if errors:
@@ -261,27 +352,61 @@ def propose(data, job):
     if any(q["layer"] == z["layer"] for q in additions for z in data.get("pours", [])):
         raise ValueError("已有覆铜的层不能直接叠加新区，请先核实同层边界与优先级")
     g = Grid(data, job, stack)
-    g.order = list(stack)
-    done = []
     tasks = links_for(job, g)
-    for link in tasks:
-        nl, nv = len(g.lines), len(g.vias)
-        try:
-            g.route(link, zones)
-        except ValueError as exc:
-            del g.lines[nl:]
-            del g.vias[nv:]
-            errors.append(str(exc))
+    done, remaining, diagnostics = [], [], []
+    total, deadline = g.limit, g.deadline
+    for index, link in enumerate(tasks):
+        # Reserve a share for later branches. Never tear up a committed or reviewed net.
+        quota = max(0, int((total - g.visits) / (len(tasks) - index)))
+        end = g.visits + quota
+        attempts = [link]
+        if "to" in link and "from" in link and "plane" not in link and quota >= 4:
+            attempts.append({**link, "from": link["to"], "to": link["from"]})
+        g.blocked.clear()
+        for count, candidate in enumerate(attempts, 1):
+            g.limit = end if count == len(attempts) else end - quota // 3
+            nl, nv = len(g.lines), len(g.vias)
+            try:
+                g.route(candidate, zones)
+            except ValueError as exc:
+                # Only the path materialisation phase mutates the spatial index.
+                if len(g.lines) > nl or len(g.vias) > nv:
+                    restored = Grid(data, job, stack)
+                    restored.lines, restored.vias = g.lines[:nl], g.vias[:nv]
+                    for line in restored.lines:
+                        restored.add(*line[:-1], line[-1] / 2, "line")
+                    for n, x, y, _, dia in restored.vias:
+                        restored.add(n, 12, x, y, x, y, dia / 2, "via")
+                    restored.visits, restored.deadline, restored.blocked = g.visits, deadline, g.blocked
+                    g = restored
+                reason = str(exc)
+                continue
+            done.append(link)
             break
-        done.append(link)
+        else:
+            remaining.append(link)
+            errors.append(reason)
+        if count > 1 or link in remaining:
+            diagnostics.append(
+                dict(
+                    link=link,
+                    attempts=count,
+                    blocked=[list(v) for v in g.blocked.most_common(5)],
+                    resolved=link not in remaining,
+                )
+            )
+    silk = silk_plan(data, job, g.vias, errors) if not remaining else []
     return dict(
         job=job,
         board=data.get("meta"),
-        lines=g.lines,
+        physical=physical(data, job),
+        lines=dedup(g.lines, data["lines"]),
         vias=g.vias,
         pours=additions,
+        silk=silk,
         completed=done,
-        remaining=tasks[len(done) :],
+        remaining=remaining,
+        diagnostics=diagnostics,
         errors=errors,
         nodes=g.visits,
     )

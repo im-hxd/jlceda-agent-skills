@@ -29,6 +29,8 @@
 
 ### 可选安装 ngspice
 
+没有 ngspice 时，构建自动估算已知支路的电阻压降、LED 电流和 LDO 功耗，并记录假设与未核项目。`easyboard sim` 离线估算需提供 `--parts` 和同版 `--symbols`，未实际仿真会返回非零。
+
 用于直流工作点仿真。运行 `easyboard ebx doctor` 查看 EasyBoard 实际找到的程序。缺少时仍可画图，报告应标明跳过仿真。
 
 - Windows 从 [ngspice 官网](https://ngspice.sourceforge.io/download.html) 下载 64 位发行包，解压并保留完整目录。EasyBoard 可直接识别 `C:\Spice64\bin\ngspice_con.exe`。自定义目录可用下面的 PowerShell 命令，换成实际路径。
@@ -69,7 +71,17 @@ if ($LASTEXITCODE -eq 0) {
 
 六个 Skill 共用 [EBX](skills/easyboard/scripts/ebx.py)。**启用一次，之后直接说设计需求即可。** Gemini、Claude、Codex 或普通终端只要调用同一个 `easyboard`，都会经过 [EBX 命令入口](skills/easyboard/scripts/ebx_cli.py)。上游 EasyBoard 继续负责器件库、工程管理和原生接口。
 
-EBX 尝试区内换行、跨区错排和标题栏左侧可用空间，按符号、引线和标签的几何范围检查排版，最终仍需逐页复核导出图。布线对接近 90° 整数倍的焊盘角度容忍浮点误差，真实斜焊盘仍保守避让。先离线规划，支持多端连接、换层、平面引出和避障。超时保留已生成的候选路径，便于定位未连端点。
+### 紧凑排版、叠层与自主布线
+
+| 阶段 | 默认行为与验收 |
+| --- | --- |
+| 原理图 | A4 横向单页优先。尝试独立电容转向、分区组合与二维空位回填，避开标题栏。放不下才按功能分页。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 查位号、型号、引脚和网络标签。文字框按原生坐标估算，疑点对照逐页 PNG 复核。 |
+| 物理叠层 | 依次核对物理层序、角色和实际填铜。有规格时在 `route / apply / stack / verify` 均带 `--spec spec.json`。按板厂型号比对铜厚、介质和总厚，也支持自定义材料与介电常数。指定参数冲突会拦截写入，缺目标报待核，不改压合设置。 |
+| 自主布线 | 按工单执行有预算的 45° 寻路、反向重试和共线去重。受阻时看 `diagnostics` 和 `remaining`。未完成不写板，不回退整板自动布线。用 `minAnnularMil` 指定最小孔环，回读查通孔类型、钻径、外径与孔环。 |
+| 丝印与 DRC | 空白布线起步默认规划顶面位号，分批时末批填 `"silk":"auto"`。已有铜线、局部修线或手排位号用 `"silk":"preserve"`。写后保存重开并复核 DRC，混装板底面另查。 |
+| 异常恢复 | 导入超时先确认原会话已安全结束，用 `easyboard ebx recover PROJECT.eprj3 BOARD recovery.json` 可见回读，避免重复导入。 |
+
+升级后重新抓取快照、生成工单计划并复审。六个入口共用[工程规则](skills/easyboard/references/engineering-rules.md#六个入口共用规则)，保留每轮电气预审与写后独立复审。EBX 对上游接口做兼容性检查，不覆盖 EasyBoard 源码。[工单字段、比较容差与适用范围](skills/easyboard/references/ebx.md#工单与保存后复核) · [专项回归用例](tests/test_delivery.py)
 
 ### 一次启用与恢复
 

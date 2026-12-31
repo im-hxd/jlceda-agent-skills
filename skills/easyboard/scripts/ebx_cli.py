@@ -1,6 +1,9 @@
 """Command adapter for one installed EasyBoard CLI. Never starts the original launcher."""
 
 import inspect
+import ast
+import textwrap
+import json
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,10 +24,28 @@ def note(message):
 
 def compatible(cli):
     # The upstream parser binds handler globals each time main() is called.
-    src = "".join(inspect.getsource(cli.main).split())
-    if any(f"fn={name})" not in src for name in HANDLERS) or "returna.fn(a)" not in src:
-        raise RuntimeError("EasyBoard 命令分派已变化，停止调用，请更新 EBX 适配器")
-    if "route=nota.no_route" not in "".join(inspect.getsource(cli.cmd_build).split()):
+    def nodes(fn):
+        return list(ast.walk(ast.parse(textwrap.dedent(inspect.getsource(fn)))))
+
+    main = nodes(cli.main)
+    handlers = {
+        n.value.id
+        for n in main
+        if isinstance(n, ast.keyword) and n.arg == "fn" and isinstance(n.value, ast.Name)
+    }
+    if not set(HANDLERS) <= handlers or not any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "fn"
+        for n in main
+    ):
+        raise RuntimeError("EasyBoard 命令分派已变化，请检查适配器")
+    routes = [n.value for n in nodes(cli.cmd_build) if isinstance(n, ast.keyword) and n.arg == "route"]
+    if not routes or not all(
+        isinstance(v, ast.UnaryOp)
+        and isinstance(v.op, ast.Not)
+        and isinstance(v.operand, ast.Attribute)
+        and v.operand.attr == "no_route"
+        for v in routes
+    ):
         raise RuntimeError("无法确认上游关闭布线的接口")
     ebx.upstream()
 
@@ -36,7 +57,28 @@ def denied(_):
 
 @contextmanager
 def guarded(cli):
-    original = {key: getattr(cli, key) for key in HANDLERS}
+    original = {key: getattr(cli, key) for key in (*HANDLERS, "cmd_sim")}
+
+    def estimate(a):
+        from easyboard import sim
+        from ebxlib import simulation
+
+        if sim.find_ngspice():
+            return original["cmd_sim"](a)
+        if not a.parts:
+            note("无 ngspice，离线估算请提供 --parts 和同版 --symbols")
+            return 2
+        spec = cli.DesignSpec.load(a.spec)
+        parts = cli.read_part_records(a.parts, spec)
+        symbols = None
+        if a.symbols:
+            step = ebx.read(a.symbols)
+            if step.get("name") != "symbol_geometry" or step.get("ok") is not True:
+                raise ValueError("需要成功的原生符号记录")
+            symbols = step["output"]
+        print(json.dumps(simulation.dc(spec, parts, symbols), ensure_ascii=False, indent=2))
+        note("仅直流估算，未运行仿真")
+        return 2
 
     def draw(a):
         from easyboard.design.spec import DesignSpec
@@ -70,6 +112,7 @@ def guarded(cli):
 
     try:
         cli.cmd_build = cli.cmd_plan_pages = draw
+        cli.cmd_sim = estimate
         cli.cmd_plan = placement
         cli.cmd_reroute = denied
         yield

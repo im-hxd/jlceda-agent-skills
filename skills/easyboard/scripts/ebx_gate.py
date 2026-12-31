@@ -50,7 +50,10 @@ def make_launcher(target, python):
     )
     if WINDOWS:
         try:
-            from pip._vendor.distlib.scripts import ScriptMaker
+            try:
+                from distlib.scripts import ScriptMaker
+            except ImportError:
+                from pip._vendor.distlib.scripts import ScriptMaker
         except ImportError as e:
             raise ValueError("请用带 pip 的 Python 安装入口") from e
         maker = ScriptMaker(None, str(target.parent))

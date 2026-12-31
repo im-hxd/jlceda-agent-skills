@@ -10,7 +10,22 @@ if (a.read) {
   const regions = (await eda.pcb_PrimitiveRegion.getAll()).map(r => r.getState_PrimitiveId());
   const otherCopper = (await eda.pcb_PrimitiveFill.getAll())
     .filter(f => a.layers.includes(f.getState_Layer())).map(f => f.getState_PrimitiveId());
-  return {pours, regions, otherCopper};
+  const vias = (await eda.pcb_PrimitiveVia.getAll()).map(v => ({
+    net: v.getState_Net() || '', x: v.getState_X(), y: v.getState_Y(),
+    d: v.getState_Diameter(), hole: v.getState_HoleDiameter(), type: v.getState_ViaType()
+  }));
+  const silk = {};
+  for (const c of await eda.pcb_PrimitiveComponent.getAll()) {
+    const ref = c.getState_Designator();
+    if (!ref) continue;
+    if (Object.hasOwn(silk, ref)) throw Error('duplicate ref ' + ref);
+    const attrs = await eda.pcb_PrimitiveAttribute.getAll(c.getState_PrimitiveId());
+    const d = attrs.find(t => String(t.getState_Key()).toLowerCase() === 'designator');
+    silk[ref] = d ? {side:c.getState_Layer(), layer:d.getState_Layer(), x:d.getState_X(), y:d.getState_Y(),
+      fontSize:d.getState_FontSize(), lineWidth:d.getState_LineWidth(), rotation:d.getState_Rotation(),
+      visible:d.getState_ValueVisible(), align:d.getState_AlignMode(), keyVisible:d.getState_KeyVisible()} : null;
+  }
+  return {pours, regions, otherCopper, vias, silk};
 }
 for (const p of a.pours) {
   const [x,y,X,Y] = p.rect;
@@ -27,6 +42,7 @@ for (const via of a.vias) {
   const obj = await eda.pcb_PrimitiveVia.create(...via);
   created.vias.push(obj.getState_PrimitiveId());
 }
-await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
+const rebuilt = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
+if (!Array.isArray(rebuilt) || (a.pours.length && !rebuilt.length)) throw Error('copper rebuild failed');
 if (!await eda.pcb_Document.save()) throw Error('save failed');
 return created;

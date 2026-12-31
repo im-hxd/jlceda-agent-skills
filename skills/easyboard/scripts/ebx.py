@@ -83,8 +83,10 @@ def upstream():
         not hasattr(pipeline, "plan_drawing")
         or not {"spec", "geom", "mode", "blocks"}
         <= set(inspect.signature(pipeline.plan_drawing).parameters)
-        or "plan_drawing(" not in inspect.getsource(pipeline.build)
-        or "plan_drawing(" not in inspect.getsource(pipeline.refresh_schematic)
+        or any(
+            "plan_drawing" not in inspect.unwrap(fn).__code__.co_names
+            for fn in (pipeline.build, pipeline.refresh_schematic)
+        )
     ):
         raise ValueError("上游绘图入口已变化，请检查适配器")
     return pipeline, sheets
@@ -131,16 +133,39 @@ def routing_disabled():
 
         return checked
 
+    from easyboard.eda.cli import Session
+
+    invoke, run_sim = Session.invoke, pipeline.run_sim
+
+    @wraps(invoke)
+    def diagnostic(self, script, *args, **kwargs):
+        try:
+            return invoke(self, script, *args, **kwargs)
+        except Exception as exc:
+            if script in ("pcb_import", "pcb_prepare") or any(
+                token in str(exc).lower() for token in ("timeout", "timed out", "超时")
+            ):
+                print(
+                    f"EBX {script} 未确认完成。禁止重放写入，先核对会话和备份，空闲后用 "
+                    "easyboard ebx recover PROJECT BOARD recovery.json 可见回读。"
+                    "仅确认未写入时用 --show 恢复原步骤。",
+                    file=sys.stderr,
+                )
+            raise
+
     original = pipeline.build, pipeline.modify
     planners = pipeline.plan_pcb, pcb_place.plan_pcb
     models = sim.build_model, sim.simulate
     try:
+        Session.invoke = diagnostic
+        pipeline.run_sim = partial(simulation.run_sim, run_sim)
         pipeline.build, pipeline.modify = map(require_off, original)
         pipeline.plan_pcb, pcb_place.plan_pcb = (partial(placement.compact, fn) for fn in planners)
         sim.build_model = partial(simulation.model, models[0])
         sim.simulate = partial(simulation.simulate, models[1])
         yield
     finally:
+        Session.invoke, pipeline.run_sim = invoke, run_sim
         sim.build_model, sim.simulate = models
         pipeline.plan_pcb, pcb_place.plan_pcb = planners
         pipeline.build, pipeline.modify = original
@@ -179,6 +204,8 @@ def run(argv):
     sub = cli.add_subparsers(dest="cmd", required=True)
     for cmd, args in {
         "doctor": "",
+        "text": "project output",
+        "recover": "project board output",
         "visual": "plan directory output",
         "plan": "spec symbols output",
         "audit": "plan",
@@ -191,6 +218,8 @@ def run(argv):
         p = sub.add_parser(cmd)
         for arg in args.split():
             p.add_argument(arg)
+        if cmd in ("stack", "route", "verify", "apply"):
+            p.add_argument("--spec", help="绑定同版 spec.json 中的板厂叠层与铜层数")
         if cmd == "audit":
             p.add_argument("--visual", help="逐页复审记录")
         if cmd == "apply":
@@ -208,8 +237,27 @@ def run(argv):
             shutil.which("lceda-pro") or shutil.which("easyeda-pro") or "PATH 未找到",
         )
         from easyboard.sim import find_ngspice
+
         print("增强排版接口可用。未启动编辑器。")
-        print("ngspice（可选）", find_ngspice() or "未检测到，将跳过直流仿真")
+        print("ngspice（可选）", find_ngspice() or "未检测到，将仅做基础直流估算")
+    elif a.cmd == "text":
+        from ebxlib.lettering import inspect_saved
+
+        pages = inspect_saved(Path(a.project).resolve(strict=True))
+        save(a.output, pages)
+        for key, value in pages.items():
+            print(key, len(value["boxes"]), "文字框", len(value["collisions"]), "疑似重叠")
+            problems.extend(value["pending"])
+            if value["collisions"]:
+                problems.append(f"{key} 请对照 PNG 复核疑似重叠")
+    elif a.cmd == "recover":
+        project = Path(a.project).resolve(strict=True)
+        if project.suffix.lower() != ".eprj3":
+            raise ValueError("需本地 .eprj3 路径")
+        with native.session(project, a.board, visible=True) as pair:
+            data = native.capture(*pair)
+            save(a.output, data)
+            print("仅回读，未重放导入。请核对位号、焊盘网络与原备份。器件数", len(data["pads"]))
     elif a.cmd == "plan":
         from easyboard.design.lint import floating_pins
         from easyboard.design.spec import DesignSpec
@@ -245,7 +293,20 @@ def run(argv):
         save(a.output, native.snapshot(project, a.board))
     else:
         snap, job = read(a.snapshot), read(a.job)
+        if a.spec:
+            from easyboard.design.spec import DesignSpec
+
+            spec = DesignSpec.load(Path(a.spec))
+            if spec.copper_layers != len(job["layers"]):
+                raise ValueError("规格和工单铜层数冲突")
+            if spec.stackup_name:
+                if job.setdefault("stackup", spec.stackup_name) != spec.stackup_name:
+                    raise ValueError("规格和工单板厂叠层冲突")
+        info = layers.physical(snap, job)
+        for warning in info["warnings"]:
+            print("待核", warning, file=sys.stderr)
         if a.cmd == "stack":
+            print(json.dumps(info, ensure_ascii=False))
             stack, planes, problems = layers.check(snap, job)
             print(stack, planes)
         elif a.cmd == "route":
@@ -281,7 +342,8 @@ if __name__ == "__main__":
         args = sys.argv[1:]
         if (
             args
-            and args[0] in ("doctor", "plan", "build", "snapshot", "apply")
+            and args[0]
+            in ("doctor", "plan", "build", "snapshot", "apply", "recover", "stack", "route", "verify")
             and not importlib.util.find_spec("easyboard")
         ):
             exe = shutil.which("easyboard")

@@ -75,10 +75,93 @@ def planes(data, job, stack):
     return zones
 
 
+def physical(data, job):
+    """Editor dimensions are mil. Compare laminate + copper, excluding masks."""
+    raw = sorted(data["physicalStackup"]["layers"], key=lambda v: v["zIndex"])
+    rows = [q for q in raw if q["layerId"] in data["copper"] or q.get("layerType") == "SUBSTRATE"]
+    target = job.get("stackup")
+    if isinstance(target, str):
+        from easyboard.fab import profile
+
+        model = profile(len(data["copper"])).get("stackups", {}).get(target)
+        if not model:
+            raise ValueError(f"未知板厂叠层型号 {target}")
+        target = dict(
+            model=target,
+            thicknessMm=model["thicknessMm"],
+            layers=[dict(thicknessMm=t) for name, t in model["layers"]],
+        )
+    if "stackup" in job and not target:
+        raise ValueError("stackup 不能为空")
+    if target is None:
+        target = {}
+    if not isinstance(target, dict) or set(target) - {"model", "layers", "thicknessMm"}:
+        raise ValueError("stackup 需用板厂型号或明确的层参数")
+    expected = target.get("layers")
+    if target.get("model") and not isinstance(job.get("stackup"), str):
+        raise ValueError("板厂型号请直接填写 stackup 字符串，禁止用自定义参数冒充")
+    errors, warnings, actual = [], [], []
+    if expected is not None and (
+        not isinstance(expected, list) or not expected or not all(isinstance(q, dict) for q in expected)
+    ):
+        raise ValueError("stackup.layers 必须为非空参数数组")
+    if not expected:
+        warnings.append("未指定逐层目标，铜厚、介质及板厂型号待核")
+    elif len(rows) != len(expected):
+        errors.append(f"物理叠层应为 {len(expected)} 项，实际 {len(rows)} 项")
+    if len(set(q["zIndex"] for q in rows)) != len(rows):
+        errors.append("物理层序号重复")
+    if len(rows) != 2 * len(data["copper"]) - 1 or any(
+        (q["layerId"] in data["copper"]) != (i % 2 == 0) for i, q in enumerate(rows)
+    ):
+        (errors if target else warnings).append("铜层与介质层未完整交替，需核对原始叠层")
+    for i, q in enumerate(rows):
+        copper = q["layerId"] in data["copper"]
+        label = f"层 {q['layerId']}"
+        t = q.get("thickness")
+        mm = round(number(t, label) * 0.0254, 6) if t is not None else None
+        item = dict(layerId=q["layerId"], thicknessMm=mm, kind="copper" if copper else "dielectric")
+        if not copper:
+            item.update(material=q.get("material"), permittivity=q.get("permittivity"))
+        actual.append(item)
+        want = expected[i] if expected and i < len(expected) else {}
+        if expected and ("thicknessMm" not in want or set(want) - set(item)):
+            errors.append(f"{label} 目标字段缺失或不适用")
+        if mm is None:
+            (errors if target else warnings).append(f"{label} 缺厚度")
+        for k, v in want.items():
+            value = item.get(k)
+            if k in ("thicknessMm", "permittivity"):
+                ok = value is not None and abs(value - number(v, k)) <= (
+                    0.001 if k == "thicknessMm" else 0.01
+                )
+            else:
+                ok = bool(v) and value == v
+            if not ok:
+                errors.append(f"{label} {k} 目标 {v}，回读 {value}")
+        if not copper and (not want.get("material") or not want.get("permittivity")):
+            warnings.append(f"{label} 材料或介电常数未指定，待板厂确认")
+    total = (
+        round(sum(q["thicknessMm"] for q in actual), 6)
+        if all(q["thicknessMm"] for q in actual)
+        else None
+    )
+    if "thicknessMm" in target:
+        # Nominal finished board thickness and raw foil + substrate sum may differ.
+        design = number(target["thicknessMm"], "thicknessMm")
+        if total is None or abs(total - design) > 0.05:
+            errors.append(f"不含阻焊合计 {total} mm 与标称 {design} mm 不符，请核对成品厚度口径")
+    else:
+        warnings.append("未指定标称板厚，成品厚度待核")
+    if target.get("model"):
+        warnings.append("按板厂型号比对尺寸，材料牌号与实际下单型号需另核")
+    return dict(model=target.get("model"), layers=actual, sumMm=total, warnings=warnings, errors=errors)
+
+
 def check(data, job, final=True):
     stack = layers(data, job)
     zones = planes(data, job, stack)
-    errors = []
+    errors = physical(data, job)["errors"]
     actual = {(v["layer"], v["net"]) for v in data["fills"] if v.get("polygon")}
     defined = {(v["layer"], v["net"]) for v in data.get("pours", [])}
     for i, (layer, role) in enumerate(stack.items(), 1):

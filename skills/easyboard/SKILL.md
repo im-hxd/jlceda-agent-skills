@@ -6,6 +6,8 @@ description: >
 
 # EasyBoard（易板）
 
+先读[六个入口共用规则](references/engineering-rules.md#六个入口共用规则)，只执行本次任务涉及的阶段。
+
 **[EBX 增强流程](references/ebx.md)**　设计任务首次构建前运行 `easyboard ebx doctor` 核对脚本路径。整板新建或获准重排时用已接管的 `easyboard build`。成功仅代表该构建阶段完成，核对图页和摆位后主动继续工单、布线和验收，不等用户另行提醒。入口失效按链接中的备用方式处理，禁止回退到上游自动布线。
 
 **任务分工。** 用户指定的交付范围决定流程。整板由本入口统筹，各阶段标准同时适用，不重复建板。单阶段见下表。仅操作编辑器、查 API 或导出用 [easyeda-cli](../easyeda-cli/SKILL.md)，只读原理图或网表审查用 [easyeda-schematic-review](../easyeda-schematic-review/SKILL.md)。审查后要求修复时，先结束只读审查，再按授权范围修改并用新版证据复审。检查 PCB 应读取实际 PCB 数据，不能由网表审查代替。
@@ -16,9 +18,9 @@ description: >
 
 **芯片选型**　按[选型规则](references/engineering-rules.md#选型)优先成熟、通用、便于自购的国产方案。立创用于查料和匹配符号、封装，自购优先淘宝。常规出图不查实时价格库存，不因立创价高或缺货换料。
 
-**贴片电阻、电容默认优先使用 0603（英制，公制 1608）。** 用户指定封装仍须核对适用性，冲突时暂停该项并说明。选型和替换时核对阻值或容量、耐压、功耗、直流偏压下的有效容量及焊盘尺寸。若 0603 无法满足实际电气或装配要求，说明原因并在未获授权时确认替代封装。局部修改保留范围外的现有器件。
+选型执行[统一选型规则](references/engineering-rules.md#选型)，优先英制 0603，核对偏压、功耗、封装和例外授权。
 
-**原理图默认 A4 横向、单页分区。** 新设计和整页重绘无指定纸型或固定模板时，使用支持对应字段的 EasyBoard 后端须显式写入 `"schematic": {"layout": "zones", "sheetSize": "A4"}`。按电源入口与保护 → 电源转换，再按输入 → 调理 → 主控或处理 → 输出与负载填写 `blocks`，从左到右、从上到下排列，按[原理图排版六项规范](references/layout-rules.md#原理图排版六项规范)绘制并复核中文功能分区。先调整分组和换行，仍拥挤则按功能拆为多张 A4。不要自动换成 A3、A2 或缩字硬塞。用户明确指定的纸型和已有固定模板优先，局部修改保持原图页。
+原理图按[统一排版规则](references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，再逐页看 PNG。局改保持原图页。
 
 **默认紧凑布局。** 无固定尺寸用 `board.auto: true`，在满足关键回路、机械和装配要求的候选中比较面积及飞线。固定外形照原尺寸。外部输入按实际工况设置[仿真激励](references/ebx.md#仿真与外部激励)，缺少 ngspice 时注明未仿真。
 
@@ -37,7 +39,7 @@ description: >
 | 只放置器件和确定板框 | [easyboard-layout](../easyboard-layout/SKILL.md) | `--stage layout` |
 | 沿用现有布局布线 | [easyboard-route](../easyboard-route/SKILL.md) | EBX 增量布线 |
 
-**自动派遣子 Agent 独立评审。** 整板、原理图、布局、布线每轮设计均按[独立设计评审](references/design-review.md)执行。写入前收取电气预审意见，回读后由电气、验证及涉及 PCB 的角色复审。常规设计和每轮返修同样派遣，主 Agent 汇总后再交付。宿主无法派遣时按同文逐角色补查，列明「待独立评审」。单阶段完成不表示整板可发版。
+每轮写入按共用规则自动派遣独立子 Agent 预审，写后独立复审，返修同样执行。单阶段完成不表示整板可发版。
 
 > 第三方社区项目，基于嘉立创 EDA 专业版的官方 CLI，非嘉立创官方产品。
 

@@ -9,6 +9,8 @@ metadata:
 
 # EasyEDA Schematic Review
 
+先读[六个入口共用规则](../easyboard/references/engineering-rules.md#六个入口共用规则)，只执行本次任务涉及的阶段。
+
 **[EBX 增强流程](../easyboard/references/ebx.md)**　同版排版计划可用时，用已接管的 `easyboard ebx audit` 或独立脚本执行只读检查，有最终导出图时逐页核对遮挡。只给 .enet 时标明无法验证排版，照常完成网表审查。此入口不运行构建或写铜。
 
 A read-only schematic review skill for EasyEDA / 嘉立创EDA Pro. It parses the

@@ -90,10 +90,11 @@ def terminals(d, todo):
                         if trials > 6000:
                             return None
                         wires = [wire_box(a, b) for a, b in zip(path, path[1:])]
-                        area = (rect[0] - .5, rect[1] - .5, rect[2] + .5, rect[3] + .5)
+                        area = (rect[0] - 0.5, rect[1] - 0.5, rect[2] + 0.5, rect[3] + 0.5)
                         if any(
                             hit(area, o) or (o[4] != key[1] and any(hit(w, o) for w in wires))
-                            for o in obstacles if o[4] != owner
+                            for o in obstacles
+                            if o[4] != owner
                         ):
                             continue
                         mark = len(obstacles)
@@ -129,7 +130,7 @@ def terminal(d, pin, net, owner):
     terminals(d, [(owner.rsplit(".", 1), pin, net)])
 
 
-def clusters(spec, geom, refs, title, owners):
+def clusters(spec, geom, refs, title, owners, rotate_caps=False):
     """Keep real local wires rigid. Rebuild one-pin stubs from authoritative pin nets."""
     planner = sch.Planner(spec, geom, refs, title, owners)
     raw = planner.plan()
@@ -189,17 +190,33 @@ def clusters(spec, geom, refs, title, owners):
         todo = [
             (key, pin, net) for key, (pin, net) in pins.items() if key[0] in group and key not in linked
         ]
+        # Rotate only electrically independent two-pin capacitor cells.
+        if rotate_caps and len(group) == 1 and ref.startswith("C") and len(todo) == 2:
+            angle = (d.parts[ref]["rotation"] + 90) % 360
+            pins2 = rotate_geom(geom[ref], angle)["pins"]
+            if len(pins2) == 2:
+                d.parts[ref] = dict(d.parts[ref], rotation=angle, x=0, y=0)
+                d.rects = [(*planner.part_rect(ref, 0, 0, angle), ref)]
+                todo = [
+                    (
+                        (ref, str(p["pinNumber"])),
+                        (p["x"], p["y"], p["side"]),
+                        planner.pins[ref][str(p["pinNumber"])],
+                    )
+                    for p in pins2
+                ]
         terminals(d, todo)
         yield d
 
 
-def options(title, items, W, H):
+def options(title, items, W, H, compact=False):
     """Try alternative row widths for the same unbroken functional zone."""
     cells = []
     for d in items:
         a, b, c, e = d.bounds()
         x, y = floor(a / 10) * 10, ceil(e / 10) * 10
         cells.append((d, x, y, ceil((c - x) / 10) * 10, ceil((y - b) / 10) * 10))
+    gap = 10 if compact else 20
     variants = {}
     for cap in range(W - 40, 0, -10):
         x = y = row = 0
@@ -209,13 +226,13 @@ def options(title, items, W, H):
             if w > cap:
                 break
             if x and x + w > cap:
-                x, y, row = 0, y + row + 20, 0
+                x, y, row = 0, y + row + gap, 0
             group.append((d, x + 20 - left, -y - 40 - top))
             width = max(width, x + w + 40)
-            x += w + 20
+            x += w + gap
             row = max(row, h)
         else:
-            height = y + row + 60
+            height = y + row + 40 + gap
             if width <= W and height <= H:
                 variants[width, height] = group
     if not variants:
@@ -227,10 +244,49 @@ def options(title, items, W, H):
             yield w, h, parts
 
 
+def refill(choices, W, H):
+    """Bounded 2-D placement. Keep block indices even if a later zone fills an earlier hole."""
+    if (
+        len(choices) > 32
+        or sum(min(w * h for w, h, _ in v) for v in choices) > W * H + max(0, W - 720) * 180
+    ):
+        return
+    indices = list(range(len(choices)))
+    orders = [indices, sorted(indices, key=lambda i: -min(w * h for w, h, _ in choices[i]))]
+    orders.extend(indices[:i] + [i + 1, i] + indices[i + 2 :] for i in range(min(len(indices) - 1, 12)))
+    result = [None] * len(indices)
+
+    def visit(k, taken):
+        nonlocal budget
+        if k == len(order):
+            return True
+        i = order[k]
+        for y in sorted({0, *(b + 10 for _, _, _, b in taken)}):
+            for x in sorted({0, *(a + 10 for _, _, a, _ in taken)}):
+                for w, h, parts in choices[i]:
+                    budget -= 1
+                    if budget < 0:
+                        return False
+                    if x + w > W or y + h > H + (180 if x + w <= W - 720 else 0):
+                        continue
+                    if any(hit((x - 10, y - 10, x + w + 10, y + h + 10), b) for b in taken):
+                        continue
+                    result[i] = (1, x, y, w, h, parts)
+                    if visit(k + 1, taken + [(x, y, x + w, y + h)]):
+                        return True
+        return False
+
+    for order in orders:
+        budget = 15000
+        if visit(0, []):
+            return result
+
+
 def pack(choices, W, H, separate):
     """Ordered skyline search. Keep the title block and a 10-unit gutter clear."""
     if not choices or any(not v for v in choices):
         raise ValueError("无可用分区")
+
     # X and Y are relative to the upper left of the drawing area.
     # Each step starts at the left edge or beside an earlier rectangle.
     # Nondecreasing Y preserves reading order while allowing unequal row heights.
@@ -246,8 +302,10 @@ def pack(choices, W, H, separate):
                     for w, h, group in variants:
                         if x + w > W:
                             continue
-                        y = max((b + gap for a, _, c, b in boxes if x < c + gap and a < x + w + gap),
-                                default=0)
+                        y = max(
+                            (b + gap for a, _, c, b in boxes if x < c + gap and a < x + w + gap),
+                            default=0,
+                        )
                         if boxes:
                             y = max(y, boxes[-1][1])
                         # On A4 the short area left of the title is also usable.
@@ -256,10 +314,12 @@ def pack(choices, W, H, separate):
                             continue
                         new = boxes + ((x, y, x + w, y + h),)
                         found.setdefault((p, new), path + [(p, x, y, w, h, group)])
+
             def score(state):
                 p, boxes = state
                 bottom = max(b for _, _, _, b in boxes)
                 return p, bottom, boxes[-1][1], max(c for _, _, c, _ in boxes)
+
             states = [(p, boxes, found[p, boxes]) for p, boxes in sorted(found, key=score)[:192]]
             if not states:
                 raise ValueError("分区超出图框")
@@ -267,7 +327,7 @@ def pack(choices, W, H, separate):
 
     best = search(20)
     if not separate and best[-1][0] > 1:
-        smaller = search(10)
+        smaller = refill(choices, W, H) or search(10)
         if smaller[-1][0] < best[-1][0]:
             best = smaller
     return best
@@ -283,7 +343,28 @@ def plan(spec, geom, mode="zones", blocks=None):
     owners = {r: n for n, rs in blocks for r in rs}
     if sorted(r for n, rs in blocks for r in rs) != sorted(geom):
         raise ValueError("功能块遗漏或重复器件")
-    choices = [list(options(n, list(clusters(spec, geom, rs, n, owners)), W, H)) for n, rs in blocks]
+    choices = []
+    for n, rs in blocks:
+        variants = {}
+        failure = None
+        for rotate in (False, True):
+            if rotate and not any(r.startswith("C") for r in rs):
+                continue
+            try:
+                items = list(clusters(spec, geom, rs, n, owners, rotate))
+                for w, h, parts in options(n, items, W, H, True):
+                    variants.setdefault((w, h), parts)
+            except ValueError as exc:
+                failure = exc
+        if not variants:
+            raise failure
+        choices.append(
+            [
+                (w, h, parts)
+                for (w, h), parts in sorted(variants.items())
+                if not any(a <= w and b <= h and (a, b) != (w, h) for a, b in variants)
+            ]
+        )
     pages = []
     for (title, _), (idx, x, y, w, h, parts) in zip(blocks, pack(choices, W, H, mode == "pages")):
         if idx > len(pages):

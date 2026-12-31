@@ -24,7 +24,7 @@ def fingerprint(data):
 
 
 @contextmanager
-def session(path, board):
+def session(path, board, *, visible=False):
     from easyboard.eda.cli import EdaCli
 
     cli = EdaCli.find()
@@ -33,7 +33,7 @@ def session(path, board):
         for s in cli.sessions()
     ):
         raise ValueError("工程正在打开，不能并发操作")
-    with cli.session(path=str(path), headless=True) as s:
+    with cli.session(path=str(path), headless=not visible) as s:
         meta = s.invoke("open_board_pcb", dict(board=board))
         if not meta["ready"] or meta["board"] != board:
             raise ValueError("目标板未就绪")
@@ -60,6 +60,7 @@ def state(a):
     unordered = ("lines", "vias", "pours", "regions", "otherCopper", "arcs", "arcNets", "copper")
     return fingerprint(
         {
+            "silk": a.get("silk"),
             **{k: a[k] for k in ("meta", "outline", "pads", "physicalStackup", "graphics")},
             **{k: sorted(a[k], key=fingerprint) for k in unordered},
         }
@@ -96,15 +97,41 @@ def verify(a, job, plan):
     for line in plan["lines"]:
         if not covered(line, a["lines"]):
             errors.append(f"回读缺线或变窄 {line}")
-    for net, x, y, _, d in plan["vias"]:
+    ring = job.get("minAnnularMil", 0)
+    for v in a["vias"]:
+        if (
+            v.get("type") != 0
+            or not 0 < (v.get("hole") or 0) < v["d"]
+            or (v["d"] - v["hole"]) / 2 < ring - 1e-8
+        ):
+            errors.append(f"过孔类型、钻径或孔环不合格 {v}")
+    for net, x, y, hole, d in plan["vias"]:
         if not any(
             v["net"] == net
             and abs(x - v["x"]) < 0.02
             and abs(y - v["y"]) < 0.02
+            and v.get("type") == 0
+            and v.get("hole") is not None
+            and abs(hole - v["hole"]) < 0.02
             and abs(d - v["d"]) < 0.02
+            and abs((d - hole) - (v["d"] - v["hole"])) < 0.04
             for v in a["vias"]
         ):
-            errors.append(f"回读缺孔或外径变化 {net} {x},{y}")
+            errors.append(f"回读缺孔、钻径或外径变化 {net} {x},{y}")
+    for label in plan.get("silk", []):
+        item = a.get("silk", {}).get(label["ref"]) or {}
+        if (
+            item.get("layer") != 3
+            or item.get("side") != 1
+            or item.get("align") != 5
+            or item.get("visible") is not True
+            or item.get("keyVisible") is not False
+            or any(
+                item.get(k) is None or abs(item[k] - label[k]) > 0.02
+                for k in ("x", "y", "fontSize", "rotation", "lineWidth")
+            )
+        ):
+            errors.append("丝印未按计划保存 " + label["ref"])
     return errors
 
 
@@ -112,7 +139,7 @@ def apply(path, board, before, job, plan, output):
     if (
         plan.get("errors")
         or plan.get("remaining")
-        or not any(plan[k] for k in ("lines", "vias", "pours"))
+        or not any(plan.get(k) for k in ("lines", "vias", "pours", "silk"))
     ):
         raise ValueError("路径未完成或无新增图元")
     if not path.is_file() or path.suffix.lower() != ".eprj3" or not (path.parent / "pcb").is_dir():
@@ -128,18 +155,36 @@ def apply(path, board, before, job, plan, output):
         current = capture(*pair)
         if state(before) != state(current) or fingerprint(propose(current, job)) != fingerprint(plan):
             raise ValueError("板、工单或规划已变化，需重新回读并审查")
-        ids = s.invoke(
-            JS,
-            dict(pcbUuid=meta["pcbUuid"], lines=plan["lines"], vias=plan["vias"], pours=plan["pours"]),
-            300000,
-        )
+        ids = {}
+        if plan.get("lines") or plan.get("vias") or plan.get("pours"):
+            ids = s.invoke(
+                JS,
+                dict(
+                    pcbUuid=meta["pcbUuid"], lines=plan["lines"], vias=plan["vias"], pours=plan["pours"]
+                ),
+                300000,
+            )
         (output / "created.json").write_text(json.dumps(ids), encoding="utf8")
+        if plan.get("silk"):
+            result = s.invoke("pcb_silk", {"items": plan["silk"]}, 180000)
+            (output / "silk.json").write_text(json.dumps(result), encoding="utf8")
+            if (
+                not result.get("saved")
+                or result.get("errors")
+                or result.get("missing")
+                or len(result.get("done", [])) != len(plan["silk"])
+            ):
+                raise ValueError("丝印未完成，检查工程及归档，禁止重复写入")
     with session(path, board) as pair:
         a = capture(*pair)
         drc = pair[0].invoke("pcb_inspect", dict(pcbUuid=meta["pcbUuid"]), 240000)
         (output / "saved.json").write_text(json.dumps(a), encoding="utf8")
         (output / "inspect.json").write_text(json.dumps(drc), encoding="utf8")
         errors = verify(a, job, plan)
+        if not plan.get("silk") and current.get("silk") != a.get("silk"):
+            errors.append("原有丝印发生变化")
+        if fingerprint(current["physicalStackup"]) != fingerprint(a["physicalStackup"]):
+            errors.append("原有物理叠层发生变化")
         for line in current["lines"]:
             if not covered(
                 [line[k] for k in ("net", "layer", "x0", "y0", "x1", "y1", "width")], a["lines"]
