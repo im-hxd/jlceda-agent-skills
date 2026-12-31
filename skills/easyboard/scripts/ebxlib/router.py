@@ -185,7 +185,7 @@ class Grid:
             _, cost, pt = heappop(heap)
             if cost != dist[pt]:
                 continue
-            if self.visits >= self.limit or monotonic() > self.deadline:
+            if self.visits >= self.limit or monotonic() >= self.deadline:
                 raise ValueError(f"{net} 已达搜索上限，保留已规划路径，请局部调整")
             self.visits += 1
             i, j, l = pt
@@ -354,17 +354,17 @@ def propose(data, job):
     g = Grid(data, job, stack)
     tasks = links_for(job, g)
     done, remaining, diagnostics = [], [], []
-    total, deadline = g.limit, g.deadline
+    # All searches, including retries, share one node counter and one deadline.
     for index, link in enumerate(tasks):
-        # Reserve a share for later branches. Never tear up a committed or reviewed net.
-        quota = max(0, int((total - g.visits) / (len(tasks) - index)))
-        end = g.visits + quota
+        if g.visits >= g.limit or monotonic() >= g.deadline:
+            remaining.extend(tasks[index:])
+            errors.append(f"已达工单搜索上限，尚有 {len(tasks) - index} 条连接未尝试")
+            break
         attempts = [link]
-        if "to" in link and "from" in link and "plane" not in link and quota >= 4:
+        if "to" in link and "from" in link and "plane" not in link:
             attempts.append({**link, "from": link["to"], "to": link["from"]})
         g.blocked.clear()
         for count, candidate in enumerate(attempts, 1):
-            g.limit = end if count == len(attempts) else end - quota // 3
             nl, nv = len(g.lines), len(g.vias)
             try:
                 g.route(candidate, zones)
@@ -377,15 +377,19 @@ def propose(data, job):
                         restored.add(*line[:-1], line[-1] / 2, "line")
                     for n, x, y, _, dia in restored.vias:
                         restored.add(n, 12, x, y, x, y, dia / 2, "via")
-                    restored.visits, restored.deadline, restored.blocked = g.visits, deadline, g.blocked
+                    restored.visits, restored.deadline, restored.blocked = (
+                        g.visits,
+                        g.deadline,
+                        g.blocked,
+                    )
                     g = restored
-                reason = str(exc)
-                continue
-            done.append(link)
+                if count < len(attempts) and g.visits < g.limit and monotonic() < g.deadline:
+                    continue
+                remaining.append(link)
+                errors.append(str(exc))
+            else:
+                done.append(link)
             break
-        else:
-            remaining.append(link)
-            errors.append(reason)
         if count > 1 or link in remaining:
             diagnostics.append(
                 dict(

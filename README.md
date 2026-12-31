@@ -77,9 +77,11 @@ if ($LASTEXITCODE -eq 0) {
 | --- | --- |
 | 原理图 | A4 横向单页优先。尝试独立电容转向、分区组合与二维空位回填，避开标题栏。放不下才按功能分页。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 查位号、型号、引脚和网络标签。文字框按原生坐标估算，疑点对照逐页 PNG 复核。 |
 | 物理叠层 | 依次核对物理层序、角色和实际填铜。有规格时在 `route / apply / stack / verify` 均带 `--spec spec.json`。按板厂型号比对铜厚、介质和总厚，也支持自定义材料与介电常数。指定参数冲突会拦截写入，缺目标报待核，不改压合设置。 |
-| 自主布线 | 按工单执行有预算的 45° 寻路、反向重试和共线去重。受阻时看 `diagnostics` 和 `remaining`。未完成不写板，不回退整板自动布线。用 `minAnnularMil` 指定最小孔环，回读查通孔类型、钻径、外径与孔环。 |
+| 自主布线 | 整单共享 `nodes` 节点额度和 `seconds` 时限，复杂连接可按需使用剩余预算。保留 45° 寻路、反向重试和共线去重。受阻时看 `diagnostics` 和 `remaining`。未完成不写板，不回退整板自动布线。用 `minAnnularMil` 指定最小孔环，回读查通孔类型、钻径、外径与孔环。 |
 | 丝印与 DRC | 空白布线起步默认规划顶面位号，分批时末批填 `"silk":"auto"`。已有铜线、局部修线或手排位号用 `"silk":"preserve"`。写后保存重开并复核 DRC，混装板底面另查。 |
 | 异常恢复 | 导入超时先确认原会话已安全结束，用 `easyboard ebx recover PROJECT.eprj3 BOARD recovery.json` 可见回读，避免重复导入。 |
+
+**原生四层板兼容**　嘉立创 EDA 专业版中，介质层 361 与内铜层 15 可能共用 `zIndex=1001`。EBX 在完整层序可确认时按介质在前解析并提示，其他重复层序仍会拦截。板厂型号、逐层厚度及材料参数的校验保持不变。离线布通后仍须带同版规格核验叠层。[四层板回归测试](tests/test_four_layer.py)覆盖层序冲突、压合参数不符、49 条连接共享预算和超时。
 
 升级后重新抓取快照、生成工单计划并复审。六个入口共用[工程规则](skills/easyboard/references/engineering-rules.md#六个入口共用规则)，保留每轮电气预审与写后独立复审。EBX 对上游接口做兼容性检查，不覆盖 EasyBoard 源码。[工单字段、比较容差与适用范围](skills/easyboard/references/ebx.md#工单与保存后复核) · [专项回归用例](tests/test_delivery.py)
 

@@ -110,7 +110,20 @@ def physical(data, job):
     elif len(rows) != len(expected):
         errors.append(f"物理叠层应为 {len(expected)} 项，实际 {len(rows)} 项")
     if len(set(q["zIndex"] for q in rows)) != len(rows):
-        errors.append("物理层序号重复")
+        # JLCEDA Pro 4.1.128 can report Dielectric1 and Inner1 at 1001.
+        # Resolve only that observed tie, on a copy, without renumbering the snapshot.
+        ordered = sorted(rows, key=lambda q: (q["zIndex"], q["layerId"] in data["copper"]))
+        if (
+            sorted(data["copper"]) == [1, 2, 15, 16]
+            and [r["layerId"] for r in ordered] == [1, 361, 15, 362, 16, 363, 2]
+            and ordered[1]["zIndex"] == ordered[2]["zIndex"] == 1001
+            and len({r["zIndex"] for r in ordered}) == 6
+            and all(r.get("layerType") != "SUBSTRATE" for r in ordered[::2])
+        ):
+            rows = ordered
+            warnings.append("介质层 361 与内铜层 15 共用 zIndex=1001，按介质在前核对原始参数")
+        else:
+            errors.append("物理层序号重复")
     if len(rows) != 2 * len(data["copper"]) - 1 or any(
         (q["layerId"] in data["copper"]) != (i % 2 == 0) for i, q in enumerate(rows)
     ):
