@@ -67,4 +67,4 @@
 
 使用带四个 USB 2.0 数据触点的 USB-C 母座时，先查原厂端子图。四个触点在同一外层、同一直线时，可让 `path` 的前两站依次为 `["J1.A6","J1.A7"]` 和 `["J1.B6","J1.B7"]`，或按实际出线侧交换两站，然后接保护器的信号焊盘、串阻等。同极触点按原厂要求连接，核实连接点和主线出口。离线比较用对应料号的原生 `pcb_prepare`，保留层号和焊盘形状。若报串阻自己的另一焊盘挡路，检查信号应从哪端进入、从哪端离开，再调整串阻方向和前后两级的位置。保存后分别量两个插向到终点的实际路径。有效线距、参考地、地孔与两面偏斜仍分别核对。其他触点编号、非同排封装及内部短接型号按各自器件图处理。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

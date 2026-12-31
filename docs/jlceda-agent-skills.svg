@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="216" viewBox="0 0 1120 216" role="img" aria-labelledby="title desc">
+  <title id="title">JLCEDA Agent Skills</title>
+  <desc id="desc">嘉立创 EDA 专业版。EasyBoard 与 EBX 的电路板设计工具。</desc>
+  <defs>
+    <g id="via" fill="#0c2b3b" stroke-width="2.3">
+      <circle r="4.5"/>
+    </g>
+    <g id="pins" fill="#96d7d8">
+      <rect x="-34" y="-67" width="8" height="16" rx="1.8"/>
+      <rect x="-19" y="-67" width="8" height="16" rx="1.8"/>
+      <rect x="-4" y="-67" width="8" height="16" rx="1.8"/>
+      <rect x="11" y="-67" width="8" height="16" rx="1.8"/>
+      <rect x="26" y="-67" width="8" height="16" rx="1.8"/>
+    </g>
+  </defs>
+  <rect width="1120" height="216" rx="12" fill="#0a2235"/>
+  <path d="M476 24H1092 M476 192H1092 M550 108H1092" stroke="#245064" stroke-width="1.6" stroke-dasharray="1.6 14.4"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#205565" stroke-width="2" d="M490 43H595L638 86H680L698 68H722 M520 59H587L630 102H688L706 84H717 M554 197H616L630 183H657 M692 0V18L716 42H782 M719 216L743 192H769L783 206 M910 0L947 37H1009L1046 0 M1018 185L1034 201H1120"/>
+    <path stroke="#367585" stroke-width="3" d="M792 78H757L739 60H710L664 14H577 M792 93H735L703 125H591 M792 138H765L715 188H669 M824 48V37L787 0 M839 48V0 M854 48V17L871 0 M869 48L890 27H911 M884 48H902L932 78H1012L1053 37H1120 M919 93H1019L1050 62H1080 M919 123H980L1021 164H1080 M919 138H969L1009 178 M824 169V183L791 216 M839 169V216 M869 169V185L900 216 M884 169H909L937 197H967"/>
+    <path stroke="#4ce0c3" stroke-width="3.6" d="M537 153H702L747 108H792 M917 108H1024L1053 79H1092"/>
+    <path stroke="#ffbb6d" stroke-width="3.2" d="M620 171H708L756 123H792 M854 168V186L875 207"/>
+  </g>
+  <g stroke="#458598">
+    <use xlink:href="#via" x="577" y="14"/><use xlink:href="#via" x="591" y="125"/>
+    <use xlink:href="#via" x="669" y="188"/><use xlink:href="#via" x="1080" y="62"/>
+    <use xlink:href="#via" x="1080" y="164"/><use xlink:href="#via" x="1009" y="178"/>
+    <use xlink:href="#via" x="967" y="197"/><use xlink:href="#via" x="911" y="27"/>
+  </g>
+  <g stroke="#4ce0c3"><use xlink:href="#via" x="537" y="153"/><use xlink:href="#via" x="1092" y="79"/></g>
+  <g stroke="#ffbb6d"><use xlink:href="#via" x="620" y="171"/><use xlink:href="#via" x="875" y="207"/></g>
+  <g transform="translate(854 108)">
+    <use xlink:href="#pins"/><use xlink:href="#pins" transform="rotate(90)"/>
+    <use xlink:href="#pins" transform="rotate(180)"/><use xlink:href="#pins" transform="rotate(270)"/>
+    <rect x="-53" y="-53" width="106" height="106" rx="6" fill="#061824" stroke="#73b7be" stroke-width="2"/>
+    <rect x="-46" y="-46" width="92" height="92" rx="3" fill="#102c3b" stroke="#265263"/>
+    <circle cx="-34" cy="-34" r="4" fill="#ffbb6d"/>
+    <text y="9" font-family="Consolas,monospace" font-size="28" font-weight="bold" text-anchor="middle" fill="#bcf4e7">EBX</text>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="53" y="60" fill="#73e3ce" font-size="16" letter-spacing="2" font-weight="600">PCB DESIGN  /  COMMUNITY EDITION</text>
+    <text x="50" y="127" font-size="44" font-weight="700" fill="#f5faff">JLCEDA <tspan fill="#4ce0c3">Agent</tspan> Skills</text>
+    <text x="54" y="168" fill="#b0cadb" font-size="21" letter-spacing=".6">EasyBoard &#160; / &#160; EBX &#160; / &#160; JLCEDA Pro</text>
+  </g>
+</svg>

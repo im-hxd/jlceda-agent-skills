@@ -1,196 +1,232 @@
-# PCB CLI Skill · 嘉立创 EDA 专业版
+![JLCEDA Agent Skills · EasyBoard 与 EBX](docs/jlceda-agent-skills.svg)
 
-本仓库提供六个中文 Skill，可供支持 `SKILL.md` 的 AI 工具使用。绘图依赖 EasyBoard 和嘉立创 EDA 专业版内置 CLI。适用于 MCU 控制板、传感器板、电源及接口小板，支持从需求生成整板，也可以只处理原理图、布局、布线或网表审查。
+# 嘉立创 EDA 专业版 AI 设计工具集
 
-[AI 安装](#让-ai-帮你安装) · [默认设计规则](#默认设计规则) · [EBX 增强程序](#ebx-增强程序) · [按任务调用](#按任务调用) · [评审与交付](#评审与交付) · [手动安装与更新](#安装与更新) · [工程约束](skills/easyboard/references/engineering-rules.md) · [规格格式](skills/easyboard/references/spec-format.md) · [布线案例](skills/easyboard/references/routing-cases.md)
+用自然语言描述电路需求，在本地完成器件选型、原理图、PCB 布局布线与工程审查。适用于 MCU 控制板、传感器板、电源和接口小板，也可以只修改已有工程中的一个回路。
 
-> 感谢 [@gjjjjjjjjjy](https://github.com/gjjjjjjjjjy) 开源 [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard)，以及 EasyEDA 团队提供的 [CLI Skill](https://github.com/easyeda/easyeda-cli-skill) 和 [原理图审查工具](https://github.com/easyeda/easyeda-schematic-review-skill)。本仓库由 [@im-hxd](https://github.com/im-hxd) 维护，主要定制了选型、排版、布局布线和独立评审规则。
+[快速开始](#快速开始) · [六个 Skill](#六个-skill) · [设计规则](#设计规则) · [布线与写入](#布线与写入) · [工程验收](#工程验收) · [安装与维护](#安装与维护) · [致谢](#致谢与许可)
 
-## 让 AI 帮你安装
+| 组件 | 职责 |
+| --- | --- |
+| [6 个中文 Skill](skills/) | 根据任务选择设计阶段，执行工程约束，安排独立复审。 |
+| [EBX](skills/easyboard/references/ebx.md) | 增强原理图排版、紧凑摆位、物理叠层核验和增量布线。 |
+| [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard) 与嘉立创 EDA 专业版 CLI | 解析器件库、管理原生工程、读写图元并导出网表和图纸。需另行安装。 |
 
-复制下面这段话，发给你正在用的 AI 助手。
+## 快速开始
+
+### 复制给 AI 安装
+
+将下面的指令发给能操作本机终端的 AI 助手。支持 `SKILL.md` 的客户端可以直接加载六个入口。安装完成后，在同一终端用 `easyboard ebx doctor` 确认实际调用路径。
 
 ```text
-请为我当前使用的 AI 工具安装 https://github.com/im-hxd/pcb_cli_skill 里的 6 个 Skill。
+请从 https://github.com/im-hxd/jlceda-agent-skills 安装六个 Skill 和 EBX，
+供我当前使用的 AI 客户端调用。
 
-先确认当前工具支持的 Skill 格式、安装方式和作用范围。优先安装到当前用户，无法确定目标工具时先问我。
-如果你不能操作本机，或工具不支持直接安装，请给出适合我当前环境的手动步骤或按需读取 SKILL.md 的方法。
+1. 确认客户端的 Skill 目录和加载方式，优先安装到当前用户目录。
+   检查 Python 3.10+、EasyBoard、嘉立创 EDA 专业版 CLI 和离线审图用的 Node.js 18+。
+   缺少依赖时说明影响和安装方法。
+2. 安装 main 分支 skills/ 下全部六个目录，保留脚本、参考文件和相对路径。
+   同名且一致的跳过，有差异先说明并征得确认，再备份替换。不要改动其他 Skill 或 EDA 工程。
+3. 用实际安装路径执行 python "<easyboard 技能目录>/scripts/ebx_gate.py" install。
+   仅接管本用户的 easyboard 启动器，保留原版备份，不改共享环境。已接管同一份时只核验。
+4. 在客户端实际使用的终端执行该脚本的 status 和 easyboard ebx doctor。
+   核实六个 Skill、启动器、EBX 脚本、Python 和上游模块路径，说明重载及恢复方法。
+   不要用新建或修改工程验证安装。
+5. 检查可选的 ngspice。已有则复用，缺少时让我选择安装或跳过。
+   选择安装后用官方发行包或系统包管理器安装，并用临时电路验证。
 
-能直接安装时，从 main 分支的 skills/ 安装全部 6 个目录，保留脚本、参考文件和相对路径。
-同名且内容相同的跳过。有差异时先说明，经我确认后再备份替换。不要改动其他 Skill 或 EDA 工程。
-
-完成后告诉我安装位置、识别结果和重新加载方法，给一个调用示例。无法验证的请标明。
-从安装后的稳定目录运行 python <easyboard目录>/scripts/ebx_gate.py install，为当前用户的 easyboard 命令启用 EBX，保留原版备份。只处理本用户的 EasyBoard 启动器，不动共享环境。已接管同一份 Skill 时仅核验。
-在当前 AI 实际使用的终端运行同一脚本的 status 和 easyboard ebx doctor，报告命令路径、EBX 路径、解释器、上游模块和恢复方法。路径不一致或未接管时说明原因，不能宣称已启用。不要为验证安装而创建或修改 EDA 工程。
-检查绘图所需的 EasyBoard 和嘉立创 EDA 专业版 CLI，以及离线网表审查所需的 Node.js 18+。
-以上必需依赖缺失时给出安装建议。
-另检查可选的 ngspice。已有可用版本就复用。缺少时让我选择安装或跳过，跳过不影响绘图。选安装时从官方发行包或系统包管理器安装，确保 EasyBoard 能找到控制台程序，并用临时电路验证，报告结果。
+若无法操作本机或客户端不支持 Skill 安装，请给出手动安装或读取方法。单列未验证项。
 ```
 
-### 可选安装 ngspice
+> [!IMPORTANT]
+> **复制 Skill 和启用 EBX 是两个步骤。** 启用后，调用同一 `easyboard` 启动器的客户端都会经过 EBX。其他 Python 环境、`python -m easyboard`、直接调用 Python API 或 EDA 原生 CLI 不经过这个入口。[手动安装与恢复](#安装与维护)
 
-没有 ngspice 时，构建自动估算已知支路的电阻压降、LED 电流和 LDO 功耗，并记录假设与未核项目。`easyboard sim` 离线估算需提供 `--parts` 和同版 `--symbols`，未实际仿真会返回非零。
+### 第一个设计任务
 
-用于直流工作点仿真。运行 `easyboard ebx doctor` 查看 EasyBoard 实际找到的程序。缺少时仍可画图，报告应标明跳过仿真。
+```text
+设计一块双层 RS-485 转接板。USB-C 仅供电，UART 电平 3.3 V，预留收发方向控制和可选的 120 Ω 终端。
+先给出器件选型和接口定义，再画 A4 原理图。完成后逐页看图，核对网表，列出仍需实测的项目。本次停在原理图。
+```
 
-- Windows 从 [ngspice 官网](https://ngspice.sourceforge.io/download.html) 下载 64 位发行包，解压并保留完整目录。EasyBoard 可直接识别 `C:\Spice64\bin\ngspice_con.exe`。自定义目录可用下面的 PowerShell 命令，换成实际路径。
-- macOS 用 `brew install ngspice`，Ubuntu / Debian 用 `sudo apt install ngspice`。安装后用 `ngspice -v` 检查版本。
+修改已有板时，提供 **工程路径、板名、允许修改的位号或网络、必须保留的对象**。例如「只调整 U3 的反馈回路，保留板框、器件位置和其余手工走线」。只想查问题时，明确写「只读审查」。
 
-```powershell
-$exe = 'C:\Spice64\bin\ngspice_con.exe'
-& $exe -v
-if ($LASTEXITCODE -eq 0) {
-    $env:EASYBOARD_NGSPICE = $exe
-    [Environment]::SetEnvironmentVariable('EASYBOARD_NGSPICE', $exe, 'User')
-    easyboard ebx doctor
+## 六个 Skill
+
+可直接描述任务，也可按客户端支持的方式点名调用。只能读取文件的助手可以从下表对应的 `SKILL.md` 开始，按需读取相对路径引用的文档。
+
+| 入口 | 使用场景 | 重点核对 |
+| --- | --- | --- |
+| [`easyboard`](skills/easyboard/SKILL.md) | 需求分析、选型、整板设计 | 电源预算、关键路径、各阶段交付物 |
+| [`easyboard-schematic`](skills/easyboard-schematic/SKILL.md) | 新建或修改原理图 | 实际图页、器件引脚、网表及待同步变化 |
+| [`easyboard-layout`](skills/easyboard-layout/SKILL.md) | 摆位、分区、板框优化 | 结构约束、接口方向、去耦和回流 |
+| [`easyboard-route`](skills/easyboard-route/SKILL.md) | 关键网络布线、局部补线、覆铜 | 未连端点、实际铜层、过孔、丝印及 DRC |
+| [`easyeda-cli`](skills/easyeda-cli/SKILL.md) | 环境诊断、原生操作、导出 | 客户端版本、工程身份、写入范围 |
+| [`easyeda-schematic-review`](skills/easyeda-schematic-review/SKILL.md) | 只读审查 `.enet` 或本地工程 | 规则检查、工程分析和 HTML 报告 |
+
+## 设计规则
+
+### 选型与原理图
+
+- **器件选型**　在满足电气和工艺要求的前提下，优先选成熟、通用且便于采购的国产方案。立创库用于核对 C 编号、符号和封装，自购默认按淘宝可检索的完整型号整理。贴片阻容优先英制 **0603**，结合耐压、功耗、降额和有效容量判断适用性。[选型规则](skills/easyboard/references/engineering-rules.md#选型)
+- **图纸默认 A4 横向、单页紧凑分区。** 先排电源入口、保护和转换，再沿信号链安排输入、调理、主控和输出。EBX 尝试区内换行、电容转向和空位回填。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
+
+`schematic.zoneStyle` 只控制外观，分页由 `schematic.layout` 控制。两种风格均保留跨页编号、显式备注和逐页视觉复核。
+
+| `zoneStyle` | 分区效果 |
+| --- | --- |
+| `plain` · 默认，可省略 | 黑色细框、无底色、单行编号和功能名。仅当填写 `subtitle` 时将其附在标题后。 |
+| `bluegray` · 按需启用 | 浅蓝灰标题带、深蓝底白字编号、加粗功能名。右侧优先显示指定副标题，其次是主器件型号或本区电源网名。 |
+
+<details>
+<summary>展开查看蓝灰分区的规格片段</summary>
+
+以下为 `spec.json` 的局部配置。将 `refs` 换成同一规格中的实际位号。使用 `mainRef` 指定区内主器件，或用 `subtitle` 明确副标题。`notes` 在左下角预留空间，只写有依据的设计说明。
+
+```json
+{
+  "schematic": {
+    "layout": "zones",
+    "sheetSize": "A4",
+    "zoneStyle": "bluegray"
+  },
+  "blocks": [
+    {
+      "name": "输入保护与双路供电",
+      "refs": ["J1", "F1", "D3", "D4"],
+      "subtitle": "12 V / USB VBUS",
+      "notes": ["D3、D4 隔离两路输入，防止倒灌"]
+    }
+  ]
 }
 ```
 
-已有终端或 AI 客户端可能需要重启才能读到新环境变量。用 `easyboard sim spec.json` 验证模型，离线方法见[仿真与外部激励](skills/easyboard/references/ebx.md#仿真与外部激励)。检查实际工作点、模型假设和未覆盖项目。仿真不能替代样机测量。
+[规格格式](skills/easyboard/references/spec-format.md) · [分区与视觉复核](skills/easyboard/references/ebx.md#分区和视觉复核)
 
-## 默认设计规则
+</details>
 
-**未指定层数时，普通低密度新板优先用两层。** 两层无法满足器件扇出、供电或回流要求时，按实际需求增加层数并说明原因。已有板保留已确认的层数和层用途。
+### PCB 布局与物理叠层
 
-| [PCB 层数](skills/easyboard/references/hardware/multilayer.md) | 设计规则 |
+普通低密度新板优先 **两层**。先确定板框、安装孔和接口位置，再安排密脚器件与关键回路。允许自动定尺寸时，用 `board.auto` 比较合格方案的面积和飞线长度。已有工程保留确认过的结构约束和层用途。
+
+| 铜层 | 默认安排 | 重点检查 |
+| --- | --- | --- |
+| 2 层 | 顶层优先走线，底层尽量保留连续地铜 | 关键线下方的回流路径、地铜狭颈 |
+| 4 层 | `TOP / GND / PWR / BOTTOM` | L2 地平面连续，L3 实际接入目标电源网，底层关键线避开电源分割 |
+| 6 / 8 层 | 按密度、供电和信号要求逐层指定 | 参考面、换层回流和实际压合结构 |
+
+`board.layers` 指定铜层数，`board.stackup` 指定板厂叠层型号，`job.json` 指定层用途和覆铜网络。EBX 按目标比对铜厚、介质厚度及总厚，自定义工单还可核验材料和介电常数。指定参数冲突会拦截写入，缺少目标时报告待核。程序不会重写压合设置。
+
+[布局顺序](skills/easyboard/references/layout-rules.md#放置顺序与复核) · [多层板设计](skills/easyboard/references/hardware/multilayer.md) · [关键回路复核](skills/easyboard/references/physical-review.md)
+
+## 布线与写入
+
+> [!WARNING]
+> `easyboard build` 会写入工程。启用 EBX 后，整板构建停在 **PCB 布局**。布线另行规划和写入。`--relayout` 可能清除手工走线、过孔和覆铜，仅用于已明确授权的重排。
+
+**读取快照 → 离线寻路 → 复审方案 → 写入并重开 → 核验实铜**
+
+| 文件 | 用途 |
 | --- | --- |
-| 两层 | 顶层优先走线，底层尽量保留连续地铜。检查关键线下方的回流路径。 |
-| 四层 | 默认自上而下为 `TOP / GND / PWR / BOTTOM`。L2 保持连续地，L3 按实际电源网和馈电点铺铜。底层关键线避开电源分割。 |
-| 六层、八层 | 仅在密度、供电或信号完整性有明确需求时采用。逐层指定用途，核对信号参考面和换层回流。 |
+| `spec.json` | 设计规格，记录器件、网络、分区和板层要求。 |
+| `before.json` | 指定板的原生快照，记录焊盘、现有走线、过孔和叠层。 |
+| `job.json` | 本轮布线范围，指定端点、层用途、线宽、间距、禁区和覆铜。 |
+| `patch.json` | EBX 输出的候选路径、未完成连接及受阻信息。 |
+| `archive-01/` | 工程备份、写入记录、重开后的 `saved.json` 和 DRC 结果 `inspect.json`。 |
 
-在 `spec.json` 中用 `board.layers` 指定铜层数，在 [EBX 工单](skills/easyboard/references/ebx.md#铜层和自主布线)中指定物理层序、网络和覆铜区域。保存重开后逐层核对实铜，尤其要确认四层板的 L3 接入了目标电源网。
-
-| 环节 | 主要约束 |
-| --- | --- |
-| [选型](skills/easyboard/references/engineering-rules.md#选型) | 优先成熟、通用的国产方案。贴片阻容优先英制 0603，核对降额和有效容量。立创库用于核对料号、符号和封装，自购优先淘宝，嘉立创贴装另核库别及库存。 |
-| [原理图](skills/easyboard/references/layout-rules.md#原理图排版六项规范) | A4 横向单页紧凑分区优先。密脚电源符号按组避让，必要时阶梯引出。先排电源入口、保护和转换，再沿输入、调理、主控、输出分区。统一蓝灰标题栏、编号和标注，同区相邻同网地脚优先共用短地线。先调整分组和换行，仍拥挤再按功能拆成多张 A4。 |
-| [PCB 布局](skills/easyboard/references/layout-rules.md#放置顺序与复核) | 默认紧凑布局。无固定尺寸用 `board.auto: true`，比较合格方案的面积和飞线长度。固定板框保持原尺寸。先定结构和接口，再放密脚器件及关键外围。重复通道核对针序和极性，兼顾热源、测温位置、探针及返修空间。 |
-| [PCB 布线](skills/easyboard/references/routing-guide.md#普通-mcu-板布线偏好) | 统一用 EBX 自主布线，直线优先，转向用 45° 倒角。先布电源和关键回路，再分组补齐普通网络。受阻时定位未连端点和通道，禁止回退到整板自动布线。 |
-
-## EBX 增强程序
-
-六个 Skill 共用 [EBX](skills/easyboard/scripts/ebx.py)。**启用一次，之后直接说设计需求即可。** Gemini、Claude、Codex 或普通终端只要调用同一个 `easyboard`，都会经过 [EBX 命令入口](skills/easyboard/scripts/ebx_cli.py)。上游 EasyBoard 继续负责器件库、工程管理和原生接口。
-
-### 紧凑排版、叠层与自主布线
-
-| 阶段 | 默认行为与验收 |
-| --- | --- |
-| 原理图 | A4 横向单页优先。尝试独立电容转向、分区组合与二维空位回填，避开标题栏。放不下才按功能分页。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 查位号、型号、引脚和网络标签。文字框按原生坐标估算，疑点对照逐页 PNG 复核。 |
-| 物理叠层 | 依次核对物理层序、角色和实际填铜。有规格时在 `route / apply / stack / verify` 均带 `--spec spec.json`。按板厂型号比对铜厚、介质和总厚，也支持自定义材料与介电常数。指定参数冲突会拦截写入，缺目标报待核，不改压合设置。 |
-| 自主布线 | 整单共享 `nodes` 节点额度和 `seconds` 时限，复杂连接可按需使用剩余预算。保留 45° 寻路、反向重试和共线去重。受阻时看 `diagnostics` 和 `remaining`。未完成不写板，不回退整板自动布线。用 `minAnnularMil` 指定最小孔环，回读查通孔类型、钻径、外径与孔环。 |
-| 丝印与 DRC | 空白布线起步默认规划顶面位号，分批时末批填 `"silk":"auto"`。已有铜线、局部修线或手排位号用 `"silk":"preserve"`。写后保存重开并复核 DRC，混装板底面另查。 |
-| 异常恢复 | 导入超时先确认原会话已安全结束，用 `easyboard ebx recover PROJECT.eprj3 BOARD recovery.json` 可见回读，避免重复导入。 |
-
-**原生四层板兼容**　嘉立创 EDA 专业版中，介质层 361 与内铜层 15 可能共用 `zIndex=1001`。EBX 在完整层序可确认时按介质在前解析并提示，其他重复层序仍会拦截。板厂型号、逐层厚度及材料参数的校验保持不变。离线布通后仍须带同版规格核验叠层。[四层板回归测试](tests/test_four_layer.py)覆盖层序冲突、压合参数不符、49 条连接共享预算和超时。
-
-升级后重新抓取快照、生成工单计划并复审。六个入口共用[工程规则](skills/easyboard/references/engineering-rules.md#六个入口共用规则)，保留每轮电气预审与写后独立复审。EBX 对上游接口做兼容性检查，不覆盖 EasyBoard 源码。[工单字段、比较容差与适用范围](skills/easyboard/references/ebx.md#工单与保存后复核) · [专项回归用例](tests/test_delivery.py)
-
-### 固定分区样式与模型看图
-
-新建原理图或获准整页重排时，EBX 统一绘制蓝灰细框、浅蓝灰标题带、深蓝底白字编号、加粗功能名和右对齐副标题。跨页连续编号，备注在左下角留位。上游 EasyBoard 保持原样，局部改图不会强制重排。
-
-`blocks` 只需原有的 `name` 和 `refs`。右侧默认取主器件型号或本区电源网名。可用 `mainRef` 指定本区的主器件，或直接提供核实过的 `subtitle`。`notes` 只填有依据的设计说明。
-
-```json
-{"name":"输入保护与双路供电","refs":["J1","F1","D3","D4"],"subtitle":"12 V / USB VBUS","notes":["D3、D4 隔离两路输入，防止倒灌"]}
-```
-
-**排完图后，当前 AI 需亲自查看每页原生 PNG。** 构建完成后在运行目录读取 `ebx-plan.json` 和 `ebx-visual.json`。先看整页，再放大检查标题、备注、引脚和标签。逐页填写观察记录，通过后运行 `easyboard ebx audit ebx-plan.json --visual ebx-visual.json`。图片变更后重新复核。没有视觉工具时保持待核，程序不会自动代签或调用外部视觉服务。[复核流程](skills/easyboard/references/ebx.md#分区和视觉复核) · [离线样式测试](tests/test_zone_style.py)
-
-### 一次启用与恢复
-
-先安装上游和六个 Skill。以下命令在**实际安装的 skills 目录的上一级**执行。CC Switch 用户可在 `~/.cc-switch` 下执行。不要绑定临时下载目录。使用 Python 3.10+，Windows 生成入口需要带 pip 的 Python。
+下面的示例适用于有同版规格的本地工程。先关闭占用工程的会话，在工程目录外运行，替换实际路径和板名。输出文件和归档目录使用新名称。
 
 ```sh
-python skills/easyboard/scripts/ebx_gate.py install
-python skills/easyboard/scripts/ebx_gate.py status
-easyboard ebx doctor
+easyboard ebx snapshot "path/to/demo.eprj3" Board1 before.json
+easyboard route before.json job.json patch.json --spec spec.json
 ```
 
-看到 `[EBX] 命令入口已启用` 和预期脚本路径即接管成功。安装器备份当前用户的 Python 控制台启动文件并校验 SHA-256，试运行通过后切换入口。保留上游源码、包和解释器，不改 PATH。可用 `--entry` 指定实际启动文件，用 `--python` 指定 EasyBoard 解释器。遇到符号链接请核对链接目标，只接管自己管理的启动文件。
-
-| 常用命令 | 接管后的行为 |
-| --- | --- |
-| `easyboard build spec.json --decide agent`、`plan-pages` | 用 EBX 排版和检查。整板构建只到布局。仅布局用 `--stage layout`，不重排原理图。 |
-| `easyboard plan` | 只比较摆位。原版 `--stage all` 也会限制为 placement。 |
-| `easyboard route before.json job.json patch.json` | 调用 EBX 离线规划，按工单核对叠层。写铜另走 `easyboard ebx apply ... --write`。 |
-| `build --stage route`、`reroute` | 在启动编辑器前拒绝，返回非零并提示准备快照和工单。 |
-| `easyboard sim` 和构建内仿真 | 按同版符号核对双脚 LED 的 A/K。外部输入需要显式写 `netProps.IN1.simVoltageV`，源内阻可用 `simResistanceOhm` 指定。 |
-| 查料、审查、网表等 | 保留上游解析和输出。增强命令见 `easyboard ebx --help`。 |
-
-**范围与恢复**　接管对使用该启动文件的所有调用者生效。另一个环境的同名命令、`python -m easyboard`、直接调用 Python API 或 EDA 原生 CLI 均不经过此入口。仅复制 Skill 不会改动命令。移动或删除 Skill 前，运行 `python skills/easyboard/scripts/ebx_gate.py uninstall` 恢复原启动器。重装上游后先查 `status`，若原版覆盖入口，再运行 `install`。安装或回读异常时保留备份和错误信息。
-
-[运行命令、工单示例与能力边界](skills/easyboard/references/ebx.md) · [离线回归用例](tests/test_ebx.py) · [紧凑排版、布局及仿真测试](tests/test_compact.py)
-
-`build` 会执行上游工程写入，整板模式停在布局阶段。铜线与覆铜按 `snapshot → route → apply --write → verify` 单独处理。已有错误覆铜不会被静默覆盖。图面估算、候选路径和 DRC 仍需结合真实渲染、平面连续性、时序及载流复核。整板交付前核实实际铜层、未连、DRC 和独立复审结果。
-
-## 按任务调用
-
-按工具支持的方式选择下表中的 Skill，或直接描述任务。若工具只能读取文件，可将仓库加入工作区，并参考这个例子。
-
-> 请读取 `skills/easyboard-layout/SKILL.md` 和它引用的布局规则，根据我提供的 PCB 分层截图检查去耦电容和回流路径。只列问题和需要补充的资料。
-
-| 入口 | 示例 |
-| --- | --- |
-| [`easyboard`](skills/easyboard/SKILL.md) | 设计一块双层 RS-485 转接板，USB-C 仅供电，3.3 V UART，120 Ω 终端可选，预留收发方向控制。 |
-| [`easyboard-schematic`](skills/easyboard-schematic/SKILL.md) | 只改电源输入保护，保留位号和 A4 分区，列出待同步到 PCB 的变更。 |
-| [`easyboard-layout`](skills/easyboard-layout/SKILL.md) | 锁定板框、安装孔和接插件，优化两路采样前端，检查端子操作空间。 |
-| [`easyboard-route`](skills/easyboard-route/SKILL.md) | 保留摆位和其余手工铜，只调整 U3 的反馈线，复核 SW 节点及回流。 |
-| [`easyeda-cli`](skills/easyeda-cli/SKILL.md) | 检查本机 CLI 版本，列出指定工程的板和图页，不写入。 |
-| [`easyeda-schematic-review`](skills/easyeda-schematic-review/SKILL.md) | 离线审查 `design.enet`，重点核对供电、启动脚和接口电平。完整检查，只汇报关键问题和证据缺口。 |
-
-**修改已有工程时**，请指明工程、板名、目标位号或网络，以及需要保留的对象。写入前保留可恢复的版本，保存后回读实际差异。
-
-- 只改原理图时保留原图框，列出待同步到 PCB 的变化。只做布局时停在布局阶段。只做布线时保留板框和器件位置。
-- 局部改线不调用全网 `reroute` 或整阶段 `build`。没有 `spec.json` 时，可用原生工程和变更清单核对。工具无法限定写入范围时，先说明影响并暂停相关写入。
-- `--relayout` 可能清除手工走线、过孔和覆铜，仅用于已授权的整板或布局重排。
-
-## 评审与交付
-
-**默认简报，检查深度按风险决定。** 例如，只改一个反馈电阻，也要核算输出电压和下游器件余量。要求“只说重点”不会减少检查项或独立评审角色。
-
-| [评审等级](skills/easyboard/references/engineering-rules.md#分级评审) | 典型场景 | 核查内容 |
-| --- | --- | --- |
-| 常规 | 成熟电路、排版、一般布局布线 | 完成本阶段全部适用检查，核对实际图页、网表、布局或最终铜层及相应规则。 |
-| 专项 | 电源转换、工业接口、关键换料、余量不明 | 追加手册核对与最坏工况计算，追查受影响的上下游和相邻网络。 |
-| 深度 | 高压、大电流、高热、高速、精密模拟、安全相关设计 | 进一步核查故障状态、跨模块影响和验证缺口。 |
-
-专项和深度评审的关键设计应能回答六个问题。依据是什么？最坏工况是什么？允许限值是多少？实际设计值是多少？还剩多少余量？哪些结论需要实测？
-
-### 设计写入与独立复审
-
-整板、单阶段、原生 CLI 局改和返修遵循同一流程。每轮写入前由电气子 Agent 预审。保存并回读后，电气和验证子 Agent 分别复审同版证据，涉及 PCB 时再由 PCB 子 Agent 核查实物布局或铜层。发现缺陷后按原工况复核修订结果。
-
-宿主无法派遣子 Agent 时，主 Agent 按缺失角色逐项自查，标明原因和**待独立评审**。项目要求独立签核时，未完成签核不得放行。
-
-### 只读网表审查
-
-默认使用 `--mode standard --full`，逐包完成工程审查，续跑时保留 `--full`。离线 `.enet` 也能做工程分析。明确要求规则快查、只统计数量或限制 AI 读取时，使用 `--mode quick` 或 `--no-ai`。报告注明实际覆盖的图页、网络和未核实项。
-
-网表审查、PCB DRC 和样机实测分别给出结论。打样文件按需导出，核对同版 Gerber、钻孔及适用的 BOM、贴片坐标和不装件。不会自动提交订单。
-
-[评审分工](skills/easyboard/references/design-review.md) · [首版打样检查](skills/easyboard/references/first-board.md) · [关键回路复核](skills/easyboard/references/physical-review.md) · [硬件参考索引](skills/easyboard/references/hardware/index.md)
-
-## 安装与更新
-
-- **设计与绘图**　安装带 CLI 的嘉立创 EDA 专业版，按 [EasyBoard 上游说明](https://github.com/gjjjjjjjjjy/easyboard#快速上手) 安装命令行程序，确保 AI 助手能在运行环境中调用 `easyboard`。同名 Skill 使用本仓库版本。
-- **离线网表审查**　需要 Node.js 18+ 和嘉立创格式的 `.enet` 文件。
-- **手动安装**　按当前工具的说明导入 `skills/` 下的六个 Skill。支持目录安装时，将六个子目录并列放入工具指定的用户级或项目级技能目录，保留各自的 `SKILL.md`、脚本和参考文件。重新加载后检查技能列表，再按[一次启用与恢复](#一次启用与恢复)接管命令。
-- **Codex 示例**　安装到 `$CODEX_HOME/skills/`，默认是 `~/.codex/skills/`。重启 Codex 后新建会话，用 `$easyboard` 等名称调用。
+先查 `errors`、`remaining` 和 `diagnostics`。EBX 按工单顺序优先处理关键网络，使用 45° 转角、反向重试和共线去重，整单共享节点与时间预算。存在未完成连接时禁止写入。`build --stage route` 和 `reroute` 已拦截，不回退到整板自动布线。
 
 <details>
-<summary>Codex 首次安装 · Windows PowerShell（需要 Git，遇到同名目录时停止）</summary>
+<summary>已完成方案复审并获准写入后，展开查看写入和验收命令</summary>
+
+`apply` 先备份独立工程目录，再比对实时快照、工单与重算计划。写入为增量操作，重铺可能影响全板。若禁止重铺，只做离线规划。
+
+```sh
+easyboard ebx apply "path/to/demo.eprj3" Board1 before.json job.json patch.json archive-01 --spec spec.json --write
+easyboard ebx stack archive-01/saved.json job.json --spec spec.json
+easyboard ebx verify archive-01/saved.json job.json patch.json --spec spec.json
+```
+
+- 用 `minAnnularMil` 指定最小单边孔环。回读核对线宽、通孔类型、钻径、外径和孔环。
+- 已有手排位号、局部修线或分批布线的前几批使用 `"silk": "preserve"`。末批可用 `"silk": "auto"` 整理顶面位号。混装板另查底面丝印。
+- 原生四层板上，介质层 361 与内铜层 15 可能共用 `zIndex=1001`。仅在完整层序可确认时兼容此情况，厚度和材料仍按目标核对。
+- 参考面连续性、控阻差分、等长、盲埋孔和大电流过孔阵列需专项复核。离线布通不能代替实铜、未连和 DRC 验收。
+
+</details>
+
+[工单示例](skills/easyboard/references/ebx.md#铜层和自主布线) · [参数与比较容差](skills/easyboard/references/ebx.md#工单与保存后复核) · [布线指南](skills/easyboard/references/routing-guide.md) · [工程案例](skills/easyboard/references/routing-cases.md)
+
+## 工程验收
+
+**默认简报，按风险加深检查。** 常规任务完成当前阶段全部适用检查。电源、工业接口、关键换料和余量不明的路径做专项核算。高压、大电流、高热、高速和精密模拟等场景进一步核查故障状态与跨模块影响。
+
+对关键路径，记录设计依据、最坏工况、允许限值、实际设计值、剩余余量和需要样机验证的项目。
+
+| 检查时点 | 谁来核查 | 交付证据 |
+| --- | --- | --- |
+| 每轮设计写入前 | 独立电气子 Agent | 规格或原生网表、符号引脚、修改范围和风险 |
+| 保存并回读后 | 电气、验证子 Agent 分别复审，涉及 PCB 时增加 PCB 角色 | 同版实际图页、网表、布局或实铜、DRC 和缺陷处理结果 |
+| 出图后 | 当前主模型逐页看图 | 原生 PNG、逐页观察记录、未核实项 |
+
+宿主无法派遣子 Agent 时，按缺失角色分别自查并标注 **待独立评审**。缺少视觉能力时保留 **待视觉复核**。需要独立签核的项目在签核完成前不得放行。
+
+<details>
+<summary>原理图视觉复核与只读网表审查</summary>
+
+在构建运行目录中，按 `ebx-visual.json` 打开每页 PNG。先看图框与阅读顺序，再放大检查标题、备注、位号、密脚和网络标签。逐页填写 `notes`，确认可读才设 `ok=true`。图像变更后重新复核。
+
+```sh
+easyboard ebx text "path/to/demo.eprj3" text.json
+easyboard ebx audit ebx-plan.json --visual ebx-visual.json
+```
+
+`text` 按原生文字锚点估算碰撞，`audit` 核对页覆盖、记录与图片摘要。实际可读性由模型看图确认。
+
+只审 `.enet` 时，从已安装的 `skills/` 上一级目录运行以下命令。将输出放在工程目录外。
+
+```sh
+node skills/easyeda-schematic-review/scripts/review.mjs run --source file --netlist design.enet --mode standard --full --out review-run
+```
+
+工程审查需按提示逐包复核并用 `--resume --full` 续跑，直至生成 `report.html`。仅在明确要求规则快查或限制 AI 读取时使用 `--mode quick` 或 `--no-ai`。网表无法证明 PCB 走线和装配正确。
+
+</details>
+
+[工程约束](skills/easyboard/references/engineering-rules.md) · [独立评审分工](skills/easyboard/references/design-review.md) · [首版打样检查](skills/easyboard/references/first-board.md) · [硬件参考索引](skills/easyboard/references/hardware/index.md)
+
+## 安装与维护
+
+| 使用范围 | 环境要求 |
+| --- | --- |
+| 设计与绘图 | Python 3.10+、[上游 EasyBoard](https://github.com/gjjjjjjjjjy/easyboard#快速上手)、带 CLI 的嘉立创 EDA 专业版。Windows 生成启动器建议使用带 pip 的 Python。 |
+| 离线网表审查 | Node.js 18+ 和嘉立创格式的 `.enet` 文件。 |
+| 直流工作点仿真 | 可选安装 ngspice。缺少时仍可绘图。 |
+
+### 手动安装
+
+把 [`skills/`](skills/) 下六个子目录并列安装到客户端的固定技能目录，保留脚本、参考文件和相对路径。重新加载后确认六个入口均可识别。
+
+<details>
+<summary>Windows · 使用 PowerShell 首次安装到 Codex（需要 Git）</summary>
+
+以下脚本仅复制六个 Skill，发现同名目录会在复制前停止。完成后，进入 `$CODEX_HOME` 对应目录（默认 `~/.codex`），继续执行下方的 EBX 启用命令。
 
 ```powershell
 & {
     $ErrorActionPreference = "Stop"
-    git clone https://github.com/im-hxd/pcb_cli_skill.git
+    git clone https://github.com/im-hxd/jlceda-agent-skills.git
     if ($LASTEXITCODE -ne 0) { throw "克隆失败，请检查网络或已有目录" }
     $homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
     $dest = Join-Path $homeDir 'skills'
     $names = 'easyboard','easyboard-schematic','easyboard-layout','easyboard-route','easyeda-cli','easyeda-schematic-review'
     $entries = foreach ($name in $names) {
-        $entry = Get-Item -LiteralPath (Join-Path '.\pcb_cli_skill\skills' $name) -ErrorAction Stop
+        $entry = Get-Item -LiteralPath (Join-Path '.\jlceda-agent-skills\skills' $name) -ErrorAction Stop
         if (!(Test-Path -LiteralPath (Join-Path $entry.FullName 'SKILL.md'))) {
             throw "文件不完整，请重新下载 $name"
         }
@@ -210,10 +246,56 @@ easyboard ebx doctor
 
 </details>
 
-**更新**　日常绘图只做本地环境检测。需要更新时，在仓库目录执行 `git pull --ff-only`，对比并备份本地定制后，同步更新六个 Skill 并重新加载，避免入口和共享规则版本不一致。上游工具若重装了同名 Skill，请确认实际加载的版本。
+**启用 EBX** 时，在实际安装的 `skills/` 目录的上一级运行以下命令。CC Switch 用户通常在 `~/.cc-switch` 执行。不要绑定临时下载目录。
 
-**兼容性**　本仓库包含 Skill 文档和独立增强程序，不分发 EasyBoard 后端。升级后先运行 EBX 的 `doctor`，再用安装了 EasyBoard 的解释器在仓库根目录运行 `python -m unittest discover -s tests`。`schematic.sheetSize`、图形样式和局部编辑能力取决于所装版本，交付以保存后的图框、网表及 PCB 回读为准。
+```sh
+python skills/easyboard/scripts/ebx_gate.py install
+python skills/easyboard/scripts/ebx_gate.py status
+easyboard ebx doctor
+```
 
-## 许可
+确认输出包含 `[EBX] 命令入口已启用`，并核对脚本、解释器、上游模块和 CLI 路径。安装器先备份启动器并核验 SHA-256，试运行成功后切换入口。上游源码、Python 包和 PATH 保持不变。
+
+<details>
+<summary>可选安装 ngspice</summary>
+
+- Windows 从 [ngspice 官网](https://ngspice.sourceforge.io/download.html) 下载 64 位发行包，解压并保留完整目录。EasyBoard 可直接识别 `C:\Spice64\bin\ngspice_con.exe`。自定义目录可用下面的 PowerShell 命令，换成实际路径。
+- macOS 用 `brew install ngspice`，Ubuntu / Debian 用 `sudo apt install ngspice`。安装后用 `ngspice -v` 检查版本。
+
+```powershell
+$exe = 'C:\Spice64\bin\ngspice_con.exe'
+& $exe -v
+if ($LASTEXITCODE -eq 0) {
+    $env:EASYBOARD_NGSPICE = $exe
+    [Environment]::SetEnvironmentVariable('EASYBOARD_NGSPICE', $exe, 'User')
+    easyboard ebx doctor
+}
+```
+
+已有终端或 AI 客户端可能需要重启才能读到新环境变量。用 `easyboard sim spec.json` 验证模型，离线方法见[仿真与外部激励](skills/easyboard/references/ebx.md#仿真与外部激励)。检查实际工作点、模型假设和未覆盖项目。仿真不能替代样机测量。
+
+没有 ngspice 时，构建可估算已知支路的电阻压降、LED 电流及 LDO 功耗。离线 `easyboard sim` 需要同版 `--parts` 和 `--symbols`，只做估算时会返回非零并标记未仿真。
+
+</details>
+
+<details>
+<summary>更新、恢复启动器与超时处理</summary>
+
+- **更新六个 Skill**　仓库中执行 `git pull --ff-only`，对比并备份本地定制后同步六个目录，再重新加载。若上游更新覆盖启动器，先查 `status`，需要时重跑 `install`。
+- **选择环境**　用 `--entry` 指定启动文件，`--python` 指定安装 EasyBoard 的解释器。只接管自己管理的启动器，安装、检查和卸载均指向同一入口。
+- **恢复原版**　移动或删除 Skill 前，在原安装位置执行 `python skills/easyboard/scripts/ebx_gate.py uninstall`。保留备份，确认恢复成功。
+- **导入超时**　先核对会话和归档。原会话安全结束后，用 `easyboard ebx recover "path/to/demo.eprj3" Board1 recovery.json` 回读。写入可能已经部分生效，禁止盲目重放。[恢复流程](skills/easyboard/references/ebx.md#图面回读与超时恢复)
+
+</details>
+
+### 开发与回归测试
+
+在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
+
+## 致谢与许可
+
+感谢 [@gjjjjjjjjjy](https://github.com/gjjjjjjjjjy) 开源 [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard)，感谢 EasyEDA 团队提供 [CLI Skill](https://github.com/easyeda/easyeda-cli-skill) 和[原理图审查工具](https://github.com/easyeda/easyeda-schematic-review-skill)。
+
+本项目是由 [@im-hxd](https://github.com/im-hxd) 维护的社区定制版。仓库包含中文 Skill 和 EBX 增强程序，不分发 EasyBoard 后端及 EDA 客户端。
 
 [Apache License 2.0](LICENSE) · [上游来源与改动声明](NOTICE.md)

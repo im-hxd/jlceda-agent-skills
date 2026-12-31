@@ -115,4 +115,4 @@
 | 计算器得到 50 Ω 就有板厂阻抗保证 | 几何估算与制造承诺分开，确认生产叠层、实际下单服务、测试条件及公差 | SIG-03 |
 | 所有线路都可套用同一串阻 | 点对点源端匹配时靠近驱动端，先核内置端接、传输方向与芯片厂指定值 | SIG-04 |
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

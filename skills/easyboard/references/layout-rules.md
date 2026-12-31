@@ -182,4 +182,4 @@
 
 USB 插座的接地或固定焊盘、拨动开关的固定脚和天线的接地点按装配焊盘检查。大面积和接地属性都不能证明它是芯片散热焊盘；常规回流孔放在焊盘外。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

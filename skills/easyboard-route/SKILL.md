@@ -30,4 +30,4 @@ description: 在嘉立创 EDA 专业版中按已有布局自主规划并绘制�
 
 涉及相应回路时按 [专项复核](../easyboard/references/physical-review.md) 从最终铜线复量 USB 两种插向整链、差分参考面和换层回流、晶振与载流回路，检查短台阶和直角。报告 DRC、未连接和检查范围，关键或异常网络补充实际线宽线距及相关仿真缺口。位置或连线需要改变时列出上游问题。保持布局和原理图原样，到布线结束。单阶段不自动发版。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

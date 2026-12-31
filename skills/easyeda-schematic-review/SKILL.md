@@ -137,4 +137,4 @@ node --test tests/rules.test.mjs
 
 Fixtures are anonymous synthetic projects. Do not add customer designs.
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

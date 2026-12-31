@@ -137,4 +137,4 @@ IEC 61131-2 为**漏型（current-sinking）**数字输入定义了三种类型�
   FIO-07 的去磁能量与时间公式为按理想钳位自行推导。4–20 mA 保护器：[TI TPS2661 数据手册](https://www.ti.com/document-viewer/lit/html/SLVSFE3C/GUID-913168C6-EE0C-4936-A7EA-B98AC970CDDF)（只看到检索摘要）。
 - 其余（屏蔽接地、端子、线缆、高边输出的理由、保险丝 75 %、阻尼支路取值起点）为工程经验，已标注。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

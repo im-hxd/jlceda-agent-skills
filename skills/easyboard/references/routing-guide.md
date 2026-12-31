@@ -74,4 +74,4 @@
 
 在与制造文件同版的 PCB 上，用 `pcb_pads.js` 的 `signalIntegrity=true` 回读实际走线和孔。按封装外形、负载电容及 OSC 铜线圈出保护多边形，对每个受限信号层运行 [zone_routes.py](../scripts/zone_routes.py)。例如 `python zone_routes.py readback.json --layer 2 --point 10 10 --point 14 10 --point 14 13 --point 10 13 --allow GND`。示例只测编辑器层 ID 2（底层）。省略 `--layer` 可扫描全部启用铜层，先核对位号及敏感信号覆盖区，再逐层收窄允许网络。四层的物理 L1/L2/L3/L4 对应编辑器 ID 1/15/16/2。局部改线或改禁铺后，比较各层新增和减少的实际铜。用同一坐标把顶、底层保留的信号线叠到各自相邻的参考面上，查走线是否跨过新缺口及其回流路径。示例坐标须换成当前板的毫米坐标。脚本用铜线半宽、过孔外径找出碰到区域的线段及通孔，输出网络与坐标。回读缺少弧线的几何时，单列待 CAM 复查的网络。焊盘、覆铜、保护地连续性及晶振起振要分别验证。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

@@ -34,4 +34,4 @@ description: 在嘉立创 EDA 专业版中单独设计、绘制或修改原理�
 
 新工程由编辑器配套建立空 PCB 文档。新建后用本次报告中实际板名填写 `project.board`，供后续原位调用。已有工程只更新原理图。对新建、重排及受影响的图页检查连线、网络名、方向、跨页接口和警告。交付图页、规格或原生变更清单、工程与板名、网表和电气结论。保持 PCB、叠层和下单文件原样，明确标出哪些变化尚待同步。单阶段不自动发版。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

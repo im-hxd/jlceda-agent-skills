@@ -99,4 +99,4 @@ TI LM1117 手册的 SOT-223 数据（1 oz 铜，散热片焊在顶层铜上；�
 - 连接器额定电流由温升试验得出、通电触点越多越热、随环境温度降额：[Harwin：降额曲线与额定电流](https://www.harwin.com/blog/derating-curves-power-ratings-maximum-current-ratings)，经网页抓取读到相关段落。30 °C 判据与多触点总电流：只看到检索摘要，标【未核实】。
 - 其余为工程经验，已标【经验】。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

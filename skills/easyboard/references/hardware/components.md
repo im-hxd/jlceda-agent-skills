@@ -125,4 +125,4 @@ D06 保险丝、D07 稳压器输入、D08 稳压器输出电流、D09 / D10 降�
 - 低温下 ESR 高：[TDK Electronics ABC](https://www.tdk.com/en/tech-mag/electronics_primer/10)。ESR 随温度升高而下降的具体曲线以各厂手册为准【未核实具体数值】。
 - MOSFET 降额：未找到权威统一比例，80 % / 90 % 为行业常用经验值，须以公司规范为准。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

@@ -126,4 +126,4 @@ EBX 写铜和授权原生局改共用同一评审要求。PCB 角色复核最终
 
 原生 PCB 对象复核先用 `easyboard boards --project 工程名` 确认目标板，再用 `easyboard inspect` 回读。需要额外读焊盘或铺铜时，在同一工程会话先调用 `open_board_pcb` 并传入实际板名，再执行只读查询。该脚本按板名取得 PCB UUID，打开并激活返回的标签页，等待标签页加载完毕。工程树中能列出 PCB 时，标签页仍可能正在懒加载；将脚本返回的板名、PCB UUID 和就绪状态与本版报告对应。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

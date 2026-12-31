@@ -30,4 +30,4 @@ description: 在嘉立创 EDA 专业版中单独做 PCB 布局、摆放器件、
 
 核对同步后的位号和料号、实读位置、板框、极性、相邻接插件实体和操作空间、晶振与负载电容、去耦与电源回路。涉及相应回路时按 [专项复核](../easyboard/references/physical-review.md) 记录可检查项。交付尺寸、布局预览、约束和待布线清单。保持原理图原样，到布局结束。单阶段不自动发版。 按 [EBX](../easyboard/references/ebx.md) 核实物理叠层，未铺铜时区分尚缺填铜与压合参数异常。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

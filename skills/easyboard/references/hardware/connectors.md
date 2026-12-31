@@ -56,4 +56,4 @@
 - 插件连接器在嘉立创贴片单里通常要手焊或另付插件费，交付说明里写清楚哪些位号需要手焊。【手册】
 - 有极性、会插反的接口选带防呆的型号（牛角座、PH / XH、SH），排针接口在丝印上标出每针的网络名。【经验】
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

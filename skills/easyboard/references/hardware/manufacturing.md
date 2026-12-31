@@ -106,4 +106,4 @@
 - 针床测试点数值与可测试性电路：[Design guidelines for in-circuit testability](https://www.smtnet.com/library/files/upload/Design_guidelines_for_in-circuit_testability.pdf)（某 EMS 厂的技术白皮书，SMTnet 存档，通读；文中未注明作者单位，数值作经验值用）；高速差分线不放测试点：[TI SLLA414A](https://www.ti.com/lit/pdf/slla414) 第 4.2 节（通读）。
 - 0402 / 0603 手焊难度、局部 Mark 点、MLCC 分板开裂：通行做法，检索到的多为论坛与厂商博客，未找到权威原文，已标【经验】。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

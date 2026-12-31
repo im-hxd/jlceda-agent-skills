@@ -266,4 +266,4 @@ Use [CLI operation details](references/cli-operations.md) by heading. Read the a
 
 Default to a short outcome, artifact paths, verification limits and unresolved issues. State failed steps and session cleanup issues explicitly. Provide edition, executable, version, doctor and mode details, calls, barriers and shutdown status when requested, needed for diagnosis or material to the result. Do not repeat previously reported environment details.
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

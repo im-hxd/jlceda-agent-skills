@@ -85,4 +85,4 @@ description: >
 - 报 `ENV_BLOCKED` 时先读出受限资源和本次命令的运行环境。用户已授权本机 EDA 且宿主提供权限申请时，对原命令申请本机编辑器连接与目标工程所需的目录权限，再执行同一项检查。保留预检和共享会话保护。若授权被拒、系统隐私设置仍拦截或宿主没有申请入口，记录具体错误并继续离线设计，只将依赖该权限的步骤标为阻塞。
 - 不编造料号、引脚号或测试结果；拿不准的参数标为待确认。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

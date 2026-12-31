@@ -43,4 +43,4 @@ python3 scripts/review_paths.py "$run" "$run/steps/27_pcb_route.json" --gerber "
 
 按 [独立评审](design-review.md) 在原工程迭代，复测本次改变和原来通过的回路。用同一版本的原生 DRC、仿真结果和下单文件交叉核对。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

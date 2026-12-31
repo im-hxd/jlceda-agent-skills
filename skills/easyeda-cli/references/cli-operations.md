@@ -326,4 +326,4 @@ Confirm the current syntax with `easyeda-pro --mcp --help`.
 | `mode switch` refuses a target | ONLINE mode is fixed: it can be neither a target nor switched away from. Only `offline` and `half_offline` are switchable |
 | Help output differs from this document | Trust the local `--help`; this skill targets v4.1.70+ and Source APIs from v4.1.83+ |
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

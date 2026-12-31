@@ -109,4 +109,4 @@ the highest wins: 10 > 6 > 5 > 4 > 3 > 2 > 1 > 0.
   screenshot cap.
 - All report text is HTML-escaped; no external CDN, fonts, or network requests.
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

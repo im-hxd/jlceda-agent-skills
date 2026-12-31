@@ -130,4 +130,4 @@
 - 立创参数中的静态电流（XC6206 1 µA、AMS1117 5 mA）取自 `easyboard parts --json` 的 `standby current` 字段。
 - 其余为通行做法与工程经验，已标注；上述链接只看到检索摘要，未逐篇通读。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

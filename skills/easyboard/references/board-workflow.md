@@ -117,4 +117,4 @@
 
 规则细节（排布、布线、铺铜、过孔）见 [references/layout-rules.md](layout-rules.md)，需要时再读。
 
-<!-- Modified for im-hxd/pcb_cli_skill. See NOTICE.md for upstream credits and changes. -->
+<!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->
