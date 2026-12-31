@@ -18,6 +18,7 @@ from ebxlib import sheets, zone_style
 
 def sample():
     cfg, sym = schematic()
+    cfg["schematic"] = {"zoneStyle": "bluegray"}
     cfg["blocks"] = [
         dict(
             name="01 输入保护与双路供电",
@@ -31,6 +32,44 @@ def sample():
 
 
 class Style(unittest.TestCase):
+    def test_default_plain(self):
+        cfg, geo = sample()
+        del cfg["schematic"]
+        spec = DesignSpec.from_dict(cfg)
+        default = sheets.plan(spec, geo, source=cfg)
+        first, second = default["pages"][0]["zones"]
+        for z in (first, second):
+            self.assertEqual(z["zoneStyle"], "plain")
+            self.assertEqual(len(z["rectangles"]), 1)
+            self.assertEqual(z["rectangles"][0][-2:], ["#000000", "none"])
+            self.assertEqual(z["titleAt"], z["texts"][0][:2])
+        self.assertEqual(
+            [q[2] for q in first["texts"]],
+            ["01  输入保护与双路供电    12 V / USB VBUS", *cfg["blocks"][0]["notes"]],
+        )
+        self.assertEqual([q[2] for q in second["texts"]], ["02  接口保护"])
+        cfg["schematic"] = {"zoneStyle": "plain"}
+        self.assertEqual(default, sheets.plan(spec, geo, source=cfg))
+        from unittest.mock import Mock
+
+        invoke = Mock(return_value={"persisted": {"ok": True}, "zones": [{"ok": True}] * 2})
+        ebx.styled_zones(
+            invoke,
+            None,
+            dict(projectId="project", zones=[dict(z, pageName="P1") for z in [first, second]]),
+            [dict(name="P1", uuid="one")],
+        )
+        invoke.assert_called_once()
+
+    def test_unknown_style_stops_before_build(self):
+        cfg, geo = sample()
+        cfg["schematic"]["zoneStyle"] = "other"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "spec.json"
+            ebx.save(path, cfg)
+            with self.assertRaisesRegex(ValueError, "zoneStyle"), ebx.enhanced_planner(path):
+                self.fail("bad style reached build")
+
     def test_layout(self):
         cfg, geo = sample()
         spec = DesignSpec.from_dict(cfg)
@@ -146,8 +185,10 @@ class Style(unittest.TestCase):
     def test_editor_adapter(self):
         cfg, geo = sample()
         z = sheets.plan(DesignSpec.from_dict(cfg), geo, source=cfg)["pages"][0]["zones"][0]
+        del cfg["schematic"]
+        plain = sheets.plan(DesignSpec.from_dict(cfg), geo, source=cfg)["pages"][0]["zones"][0]
         payload = dict(
-            projectId="proj", pages=[dict(uuid="one", items=[z]), dict(uuid="two", items=[z])]
+            projectId="proj", pages=[dict(uuid="one", items=[z]), dict(uuid="two", items=[plain])]
         )
         js = Path(zone_style.__file__).with_name("zones.js")
         subprocess.run(

@@ -13,7 +13,7 @@ description: 在嘉立创 EDA 专业版中单独设计、绘制或修改原理�
 
 选型执行[统一选型规则](../easyboard/references/engineering-rules.md#选型)，优先英制 0603，核对偏压、功耗、封装和例外授权。
 
-原理图按[统一排版规则](../easyboard/references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，主模型必须按[视觉复核](../easyboard/references/ebx.md#分区和视觉复核)打开每页最终 PNG，放大检查并填写 `ebx-visual.json`，用 `ebx audit` 验收。无视觉能力标待核。局改保持原图页。
+原理图按[统一排版规则](../easyboard/references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区，普通边框和标题（`schematic.zoneStyle` 默认为 `plain`）。用户要求蓝灰标题带才设 `bluegray`。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，主模型必须按[视觉复核](../easyboard/references/ebx.md#分区和视觉复核)打开每页最终 PNG，放大检查并填写 `ebx-visual.json`，用 `ebx audit` 验收。无视觉能力标待核。局改保持原图页。
 
 实际出图按[工程约束](../easyboard/references/engineering-rules.md)的“选型”“原理图”“CLI 与验收”执行。局部改动不得改纸型。核查跨页同名网络、未接脚和实际保存后的纸型。仅维护规则时不执行绘图流程。
 
@@ -21,7 +21,7 @@ description: 在嘉立创 EDA 专业版中单独设计、绘制或修改原理�
 
 下文整阶段重建步骤仅在输入齐备且允许重建本阶段时适用。局部修改先确认命令的实际写入范围，不能限定时改用可控的局部操作，缺少该能力时说明限制。保留未涉及的图框、分区、位号和唯一 ID。核对改动引脚、同名网络、跨页端口及与 PCB 的映射。
 
-分区过宽、分页过多、标题带或公共地线缺失时，按[原理图排版补充](../easyboard/references/layout-rules.md#原理图排版补充)先优化块内布局并核对可用原生接口。具备可靠能力且在授权范围内时主动补绘，最终以保存后的图页与逐脚网表验收。
+分区过宽、分页过多、分区样式不符或公共地线缺失时，按[原理图排版补充](../easyboard/references/layout-rules.md#原理图排版补充)先优化块内布局并核对可用原生接口。具备可靠能力且在授权范围内时主动补绘，最终以保存后的图页与逐脚网表验收。
 
 ## 本阶段执行
 

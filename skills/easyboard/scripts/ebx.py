@@ -195,7 +195,8 @@ def styled_zones(invoke, session, payload, pages):
     for z in payload["zones"]:
         name = z["pageName"]
         ids = [p["uuid"] for p in pages if p["name"] == name]
-        if len(ids) != 1 or not ids[0] or len(z.get("rectangles", [])) != 3 or not z.get("texts"):
+        expected = {"plain": 1, "bluegray": 3}.get(z.get("zoneStyle"))
+        if len(ids) != 1 or not ids[0] or len(z.get("rectangles", [])) != expected or not z.get("texts"):
             raise ValueError(f"{name} 图页或分区图元不完整")
         grouped.setdefault(ids[0], []).append(z)
     data = dict(
@@ -223,6 +224,7 @@ def enhanced_planner(spec_path=None):
     invoke, export = Session.invoke, pipeline.schematic_check
     calls, pages, devices = [], [], {}
     source = read(spec_path) if spec_path else {}
+    sheets.zone_style.selection(source)  # Reject bad options before creating the project.
     rendered = False
 
     @wraps(invoke)

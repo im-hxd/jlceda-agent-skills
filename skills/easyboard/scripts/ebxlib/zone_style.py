@@ -1,4 +1,4 @@
-"""One native, non-electrical zone style. All dimensions are schematic units."""
+"""Native schematic frames, plain by default with an opt-in blue-gray band. All dimensions are schematic units."""
 
 import re
 from math import ceil
@@ -12,6 +12,18 @@ PAD = 10
 LINE = 14
 
 
+def selection(source):
+    mode = ((source or {}).get("schematic") or {}).get("zoneStyle", "plain")
+    if mode not in ("plain", "bluegray"):
+        raise ValueError("schematic.zoneStyle 只支持 plain 或 bluegray")
+    return mode
+
+
+def plain_title(style):
+    title = f"{style['number']}  {style['heading']}"
+    return title + ("    " + style["subtitle"] if style["subtitle"] else "")
+
+
 def width(value, size):
     return ceil(
         size * sum(1.05 if east_asian_width(c) in "WF" else 0.94 if c in "MW@%" else 0.65 for c in value)
@@ -20,6 +32,7 @@ def width(value, size):
 
 def metadata(spec, blocks, source=None, devices=None):
     """Resolve only known manufacturer numbers and local rail names. Never invent notes."""
+    mode = selection(source)
     lookup = {
         frozenset(map(str, b["refs"])): b for b in (source or {}).get("blocks", []) if b.get("refs")
     }
@@ -33,8 +46,8 @@ def metadata(spec, blocks, source=None, devices=None):
         ).strip()
         if not title or len(title.splitlines()) != 1:
             raise ValueError(f"无效分区标题 {name}")
-        sub = b.get("subtitle")
-        if sub is None:
+        sub = b.get("subtitle") if mode == "bluegray" else b.get("subtitle", "")
+        if sub is None and mode == "bluegray":
             main = b.get("mainRef")
             if main is not None and main not in refs:
                 raise ValueError(f"{name} 主器件 {main} 不属于此区")
@@ -67,6 +80,7 @@ def metadata(spec, blocks, source=None, devices=None):
         ):
             raise ValueError(f"{name} subtitle 需单行文字，notes 需文字或文字数组")
         yield dict(
+            zoneStyle=mode,
             number=f"{index:02d}",
             heading=title,
             subtitle=sub.strip(),
@@ -75,6 +89,8 @@ def metadata(spec, blocks, source=None, devices=None):
 
 
 def min_width(style):
+    if style["zoneStyle"] == "plain":
+        return 2 * PAD + width(plain_title(style), 10)
     sub = style["subtitle"]
     return BADGE + 2 * PAD + width(style["heading"], 11) + (PAD + width(sub, 8.2) if sub else 0)
 
@@ -101,20 +117,35 @@ def zone(name, style, x, top, w, h):
     """Use top-left rectangle anchors and middle-aligned text in the native canvas."""
     y = top - h
     mid = top - BAND / 2
-    rects = [
-        [x, top, w, h, "#8BAAB9", "none"],
-        [x, top, w, BAND, "#CFDFE7", "#EAF2F6"],
-        [x, top, BADGE, BAND, "#1A536C", "#1A536C"],
-    ]
-    texts = [
-        [x + BADGE / 2, mid, style["number"], 10, "#FFFFFF", True, 5],
-        [x + BADGE + PAD, mid, style["heading"], 11, "#163E56", True, 2],
-    ]
-    if style["subtitle"]:
-        texts.append([x + w - PAD, mid, style["subtitle"], 8.2, "#35647A", False, 8])
+    plain = style["zoneStyle"] == "plain"
+    if plain:
+        rects = [[x, top, w, h, "#000000", "none"]]
+        texts = [[x + PAD, mid, plain_title(style), 10, "#000000", False, 2]]
+    else:
+        rects = [
+            [x, top, w, h, "#8BAAB9", "none"],
+            [x, top, w, BAND, "#CFDFE7", "#EAF2F6"],
+            [x, top, BADGE, BAND, "#1A536C", "#1A536C"],
+        ]
+        texts = [
+            [x + BADGE / 2, mid, style["number"], 10, "#FFFFFF", True, 5],
+            [x + BADGE + PAD, mid, style["heading"], 11, "#163E56", True, 2],
+        ]
+        if style["subtitle"]:
+            texts.append([x + w - PAD, mid, style["subtitle"], 8.2, "#35647A", False, 8])
     lines = wrap(style["notes"], w - 2 * PAD)
     for i, t in enumerate(lines):
-        texts.append([x + PAD, y + PAD + (len(lines) - 1 - i) * LINE, t, 8, "#39556A", False, 2])
+        texts.append(
+            [
+                x + PAD,
+                y + PAD + (len(lines) - 1 - i) * LINE,
+                t,
+                8,
+                "#000000" if plain else "#39556A",
+                False,
+                2,
+            ]
+        )
     return dict(
         title=name,
         **style,
@@ -122,7 +153,7 @@ def zone(name, style, x, top, w, h):
         y=y,
         width=w,
         height=h,
-        titleAt=texts[1][:2],
+        titleAt=texts[0 if plain else 1][:2],
         rectangles=rects,
         texts=texts,
     )

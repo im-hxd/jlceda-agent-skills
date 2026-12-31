@@ -31,6 +31,13 @@ const api = {
   assert.equal(result.zones.length,2);
   for(const page of ["one","two"]){
     const log=events.filter(e => e[0]===page);
+    if(page==="two"){
+      assert.equal(log.filter(e=>e[1]==="rect").length,1);
+      assert.deepEqual(log[0].slice(-5),["#000000","none",1,0,"None"]);
+      assert.equal(log[1][4],"01  输入保护与双路供电    12 V / USB VBUS");
+      assert.equal(log.at(-1)[1],"save");
+      continue;
+    }
     assert.deepEqual(log[1].slice(2),[item.x,item.y+item.height,item.width,24,0,0,"#CFDFE7","#EAF2F6",1,0,"Solid"]);
     assert.equal(log[3][4],"01");
     assert.equal(log[3].at(-1),5);

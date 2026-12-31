@@ -20,11 +20,11 @@ description: >
 
 选型执行[统一选型规则](references/engineering-rules.md#选型)，优先英制 0603，核对偏压、功耗、封装和例外授权。
 
-原理图按[统一排版规则](references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，主模型必须按[视觉复核](references/ebx.md#分区和视觉复核)打开每页最终 PNG，放大检查并填写 `ebx-visual.json`，用 `ebx audit` 验收。无视觉能力标待核。局改保持原图页。
+原理图按[统一排版规则](references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区，普通边框和标题（`schematic.zoneStyle` 默认为 `plain`）。用户要求蓝灰标题带才设 `bluegray`。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，主模型必须按[视觉复核](references/ebx.md#分区和视觉复核)打开每页最终 PNG，放大检查并填写 `ebx-visual.json`，用 `ebx audit` 验收。无视觉能力标待核。局改保持原图页。
 
 **默认紧凑布局。** 无固定尺寸用 `board.auto: true`，在满足关键回路、机械和装配要求的候选中比较面积及飞线。固定外形照原尺寸。外部输入按实际工况设置[仿真激励](references/ebx.md#仿真与外部激励)，缺少 ngspice 时注明未仿真。
 
-**排版与布线。** 自动排版过疏、缺标题带或公共地线时，按[排版补充](references/layout-rules.md#原理图排版补充)核实原生接口能力。首次构建前规划关键通道。按[自主布线](references/routing-guide.md#自主布线)统一使用 EBX，直线优先，转向用 45° 倒角。关键回路先布，普通网分组补齐。禁止回退整板自动布线。
+**排版与布线。** 自动排版过疏、分区与选定样式不符或缺公共地线时，按[排版补充](references/layout-rules.md#原理图排版补充)核实原生接口能力。首次构建前规划关键通道。按[自主布线](references/routing-guide.md#自主布线)统一使用 EBX，直线优先，转向用 45° 倒角。关键回路先布，普通网分组补齐。禁止回退整板自动布线。
 
 **PCB 文字标识优先与器件同面。** 位号、极性、引脚和接口功能等标识尽量放在器件安装面对应的丝印层。布局时预留空间，交付前按 [SK6](references/layout-rules.md) 复核正反面。
 
