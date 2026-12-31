@@ -13,7 +13,7 @@ description: 在嘉立创 EDA 专业版中单独设计、绘制或修改原理�
 
 选型执行[统一选型规则](../easyboard/references/engineering-rules.md#选型)，优先英制 0603，核对偏压、功耗、封装和例外授权。
 
-原理图按[统一排版规则](../easyboard/references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，再逐页看 PNG。局改保持原图页。
+原理图按[统一排版规则](../easyboard/references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，主模型必须按[视觉复核](../easyboard/references/ebx.md#分区和视觉复核)打开每页最终 PNG，放大检查并填写 `ebx-visual.json`，用 `ebx audit` 验收。无视觉能力标待核。局改保持原图页。
 
 实际出图按[工程约束](../easyboard/references/engineering-rules.md)的“选型”“原理图”“CLI 与验收”执行。局部改动不得改纸型。核查跨页同名网络、未接脚和实际保存后的纸型。仅维护规则时不执行绘图流程。
 

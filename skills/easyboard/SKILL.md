@@ -20,7 +20,7 @@ description: >
 
 选型执行[统一选型规则](references/engineering-rules.md#选型)，优先英制 0603，核对偏压、功耗、封装和例外授权。
 
-原理图按[统一排版规则](references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，再逐页看 PNG。局改保持原图页。
+原理图按[统一排版规则](references/engineering-rules.md#原理图)执行，默认 A4 横向单页紧凑分区。保存后用 `easyboard ebx text PROJECT.eprj3 text.json` 检查实际文字锚点，主模型必须按[视觉复核](references/ebx.md#分区和视觉复核)打开每页最终 PNG，放大检查并填写 `ebx-visual.json`，用 `ebx audit` 验收。无视觉能力标待核。局改保持原图页。
 
 **默认紧凑布局。** 无固定尺寸用 `board.auto: true`，在满足关键回路、机械和装配要求的候选中比较面积及飞线。固定外形照原尺寸。外部输入按实际工况设置[仿真激励](references/ebx.md#仿真与外部激励)，缺少 ngspice 时注明未仿真。
 

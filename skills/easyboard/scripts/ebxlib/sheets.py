@@ -4,6 +4,7 @@ from math import ceil, floor
 from unicodedata import east_asian_width
 
 from easyboard.design import sch_draw as sch
+from . import zone_style
 from easyboard.design.sch_layout import SHEETS, rotate_geom
 
 
@@ -209,7 +210,7 @@ def clusters(spec, geom, refs, title, owners, rotate_caps=False):
         yield d
 
 
-def options(title, items, W, H, compact=False):
+def options(title, items, W, H, compact=False, style=None):
     """Try alternative row widths for the same unbroken functional zone."""
     cells = []
     for d in items:
@@ -217,11 +218,12 @@ def options(title, items, W, H, compact=False):
         x, y = floor(a / 10) * 10, ceil(e / 10) * 10
         cells.append((d, x, y, ceil((c - x) / 10) * 10, ceil((y - b) / 10) * 10))
     gap = 10 if compact else 20
+    minimum = zone_style.min_width(style) if style else 50 + span(title)
     variants = {}
     for cap in range(W - 40, 0, -10):
         x = y = row = 0
         group = []
-        width = max(50 + span(title), 0)
+        width = ceil(minimum / 10) * 10
         for d, left, top, w, h in cells:
             if w > cap:
                 break
@@ -232,7 +234,7 @@ def options(title, items, W, H, compact=False):
             x += w + gap
             row = max(row, h)
         else:
-            height = y + row + 40 + gap
+            height = y + row + 40 + gap + (zone_style.footer(style, width) if style else 0)
             if width <= W and height <= H:
                 variants[width, height] = group
     if not variants:
@@ -333,7 +335,7 @@ def pack(choices, W, H, separate):
     return best
 
 
-def plan(spec, geom, mode="zones", blocks=None):
+def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None):
     if mode not in ("zones", "pages"):
         raise ValueError("仅支持自动排版")
     sheet = "A4" if spec.sheet_size == "auto" else spec.sheet_size
@@ -344,7 +346,8 @@ def plan(spec, geom, mode="zones", blocks=None):
     if sorted(r for n, rs in blocks for r in rs) != sorted(geom):
         raise ValueError("功能块遗漏或重复器件")
     choices = []
-    for n, rs in blocks:
+    styles = list(zone_style.metadata(spec, blocks, source, devices))
+    for (n, rs), style in zip(blocks, styles):
         variants = {}
         failure = None
         for rotate in (False, True):
@@ -352,7 +355,7 @@ def plan(spec, geom, mode="zones", blocks=None):
                 continue
             try:
                 items = list(clusters(spec, geom, rs, n, owners, rotate))
-                for w, h, parts in options(n, items, W, H, True):
+                for w, h, parts in options(n, items, W, H, True, style):
                     variants.setdefault((w, h), parts)
             except ValueError as exc:
                 failure = exc
@@ -366,7 +369,9 @@ def plan(spec, geom, mode="zones", blocks=None):
             ]
         )
     pages = []
-    for (title, _), (idx, x, y, w, h, parts) in zip(blocks, pack(choices, W, H, mode == "pages")):
+    for (title, _), style, (idx, x, y, w, h, parts) in zip(
+        blocks, styles, pack(choices, W, H, mode == "pages")
+    ):
         if idx > len(pages):
             pages.append(
                 dict(
@@ -381,7 +386,7 @@ def plan(spec, geom, mode="zones", blocks=None):
             )
         pg = pages[-1]
         x, y = x + 30, 210 + H - y
-        pg["zones"].append(dict(title=title, x=x, y=y - h, width=w, height=h, titleAt=[x + 10, y - 10]))
+        pg["zones"].append(zone_style.zone(title, style, x, y, w, h))
         for d, dx, dy in parts:
             X, Y = x + dx, y + dy
             for ref, q in d.parts.items():
@@ -394,5 +399,6 @@ def plan(spec, geom, mode="zones", blocks=None):
                 [a + X, b + Y, c + X, e + Y, title + ":" + r] for a, b, c, e, r in d.rects
             )
     for pg in pages:
+        zone_style.validate(pg)
         pg["metrics"] = sch.readability(pg, spec, geom)
     return dict(mode=mode, pages=pages, blocks=blocks)

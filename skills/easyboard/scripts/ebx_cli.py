@@ -96,7 +96,7 @@ def guarded(cli):
         if DesignSpec.load(Path(a.spec), project_name=getattr(a, "project", None)).layout == "manual":
             raise ValueError("手工坐标请使用限定范围的原生编辑，禁止自动重排")
         handler = original["cmd_plan_pages" if stage == "plan-pages" else "cmd_build"]
-        with ebx.enhanced_planner() as calls:
+        with ebx.enhanced_planner(a.spec) as calls:
             code = handler(a)
             if not code and not calls:
                 raise RuntimeError("上游未调用增强排版，请检查实际工程状态")

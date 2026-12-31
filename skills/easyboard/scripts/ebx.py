@@ -57,6 +57,8 @@ def review(plan, visual=None):
                 or not entry.get("notes", "").strip()
             ):
                 problems.append(f"{name} 未完成实际图面复审")
+            elif plan.get("pageHashes") and plan["pageHashes"].get(name) != entry.get("sha256"):
+                problems.append(f"{name} 复审记录不属于本次图页")
             elif entry["image"] in images:
                 problems.append(f"{name} 复用了其他图页图像")
             elif native_hash(entry["image"]) != entry.get("sha256"):
@@ -108,7 +110,7 @@ def build(argv):
         raise ValueError(
             "仅支持显式 --stage board 或 schematic 的自动排版。局改、布局和布线另走专用入口"
         )
-    with routing_disabled(), enhanced_planner() as calls:
+    with routing_disabled(), enhanced_planner(argv[0]) as calls:
         result = main(["build", *argv, "--no-route"])
         if not result and not calls and not any(x in ("--help", "-h") for x in argv):
             raise ValueError("上游未调用增强排版，需核查工程")
@@ -171,27 +173,117 @@ def routing_disabled():
         pipeline.build, pipeline.modify = original
 
 
+def visual_template(plan, files):
+    paths = [Path(p).resolve(strict=True) for p in files]
+    names = [p["name"] for p in plan["pages"]]
+    if not names or len(names) != len(set(names)):
+        raise ValueError("图页名称缺失或重复")
+    result = {}
+    for name in names:
+        matching = [p for p in paths if "-" + name + "_" in p.name]
+        if len(paths) == len(names) == 1 and paths[0].name == "schematic.png":
+            matching = paths
+        if len(matching) != 1 or any(str(matching[0]) == r["image"] for r in result.values()):
+            raise ValueError(f"{name} 不能唯一对应 PNG，请逐页核对并用 ebx visual 建立对应关系")
+        image = matching[0]
+        result[name] = dict(image=str(image), sha256=native_hash(image), ok=False, notes="")
+    return result
+
+
+def styled_zones(invoke, session, payload, pages):
+    grouped = {}
+    for z in payload["zones"]:
+        name = z["pageName"]
+        ids = [p["uuid"] for p in pages if p["name"] == name]
+        if len(ids) != 1 or not ids[0] or len(z.get("rectangles", [])) != 3 or not z.get("texts"):
+            raise ValueError(f"{name} 图页或分区图元不完整")
+        grouped.setdefault(ids[0], []).append(z)
+    data = dict(
+        projectId=payload["projectId"], pages=[dict(uuid=k, items=v) for k, v in grouped.items()]
+    )
+    script = str(Path(__file__).with_name("ebxlib") / "zones.js")
+    result = invoke(session, script, data, 120000 + 120000 * len(grouped))
+    if (
+        not result.get("persisted", {}).get("ok")
+        or len(result["zones"]) != len(payload["zones"])
+        or not all(r.get("ok") for r in result["zones"])
+    ):
+        raise ValueError("分区写入或保存未确认，先回读，禁止重复写入")
+    return result
+
+
 @contextmanager
-def enhanced_planner():
+def enhanced_planner(spec_path=None):
     from easyboard.design import sch_draw
 
     pipeline, sheets = upstream()
     original = pipeline.plan_drawing, sch_draw.plan_drawing
-    calls = []
+    from easyboard.eda.cli import Session
+
+    invoke, export = Session.invoke, pipeline.schematic_check
+    calls, pages, devices = [], [], {}
+    source = read(spec_path) if spec_path else {}
+    rendered = False
+
+    @wraps(invoke)
+    def enhanced(session, script, args=None, timeout_ms=120000):
+        nonlocal rendered
+        if script == "draw_zones":
+            if not calls or rendered:
+                raise ValueError("缺少 EBX 排版计划或重复绘制")
+            result = styled_zones(invoke, session, args, pages)
+            rendered = True
+            return result
+        result = invoke(session, script, args, timeout_ms)
+        if script == "resolve_parts":
+            devices.update(result)
+        if script in ("prepare_pages", "sch_refresh"):
+            pages[:] = result["pages"]
+        return result
+
+    @wraps(export)
+    def screenshots(sess, run_dir, page, name):
+        if calls and not rendered:
+            raise ValueError("未执行 EBX 分区绘制，不能通过图面检查")
+        result = export(sess, run_dir, page, name)
+        if calls:
+            plan = dict(calls[-1], visualRequired=True)
+            dest = Path(run_dir) / "ebx-visual.json"
+            print(f"[EBX] 待模型逐页看图，核对标题、备注、标签与连线。记录 {dest}", file=sys.stderr)
+            for image in result["imageFiles"]:
+                print("[EBX] PNG", image, file=sys.stderr)
+            try:
+                template = visual_template(plan, result["imageFiles"])
+            except (ValueError, OSError) as exc:
+                print(f"[EBX] 图面待核，{exc}", file=sys.stderr)
+                result["ebxVisual"] = dict(status="unmapped", reason=str(exc))
+            else:
+                plan["pageHashes"] = {name: r["sha256"] for name, r in template.items()}
+                save(dest, template)
+                result["ebxVisual"] = dict(status="pending", record=str(dest))
+            save(Path(run_dir) / "ebx-plan.json", plan)
+            print(
+                "[EBX] 主模型须打开全部 PNG 看图，填写实际观察后在运行目录执行 "
+                "easyboard ebx audit ebx-plan.json --visual ebx-visual.json；未核图不能交付。",
+                file=sys.stderr,
+            )
+        return result
 
     def checked(*args, **kwargs):
-        plan = sheets.plan(*args, **kwargs)
+        plan = sheets.plan(*args, **kwargs, source=source, devices=devices)
         with redirect_stdout(sys.stderr):
             problems = review(plan)
         if problems:
             raise ValueError(" / ".join(problems))
-        calls.append(True)
+        calls.append(plan)
         return plan
 
+    Session.invoke, pipeline.schematic_check = enhanced, screenshots
     pipeline.plan_drawing = sch_draw.plan_drawing = checked
     try:
         yield calls
     finally:
+        Session.invoke, pipeline.schematic_check = invoke, export
         pipeline.plan_drawing, sch_draw.plan_drawing = original
 
 
@@ -220,6 +312,8 @@ def run(argv):
             p.add_argument(arg)
         if cmd in ("stack", "route", "verify", "apply"):
             p.add_argument("--spec", help="绑定同版 spec.json 中的板厂叠层与铜层数")
+        if cmd == "plan":
+            p.add_argument("--parts", help="同版 resolve_parts 步骤，用于分区主器件型号")
         if cmd == "audit":
             p.add_argument("--visual", help="逐页复审记录")
         if cmd == "apply":
@@ -270,22 +364,21 @@ def run(argv):
         geo = {p.ref: step["output"][p.lcsc] for p in s.parts}
         problems = [q["message"] for q in floating_pins(s, geo) if q["level"] == "error"]
         if not problems:
-            plan = sheets.plan(s, geo, s.layout, s.blocks)
+            from easyboard.cli import read_part_records
+
+            devices = read_part_records(a.parts, s) if a.parts else None
+            plan = sheets.plan(s, geo, s.layout, s.blocks, source=read(a.spec), devices=devices)
             save(a.output, plan)
             problems = review(plan)
     elif a.cmd == "visual":
-        template = {}
-        for page in read(a.plan)["pages"]:
-            name = page["name"]
-            files = [p.resolve() for p in Path(a.directory).glob("*.png") if "-" + name + "_" in p.name]
-            if len(files) != 1:
-                raise ValueError(f"{name} 导出图不唯一，请按文档手工建立图页对应关系")
-            template[name] = dict(image=str(files[0]), sha256=native_hash(files[0]), ok=False, notes="")
-        save(a.output, template)
+        save(a.output, visual_template(read(a.plan), Path(a.directory).glob("*.png")))
     elif a.cmd == "audit":
-        problems = review(read(a.plan), read(a.visual) if a.visual else None)
+        plan = read(a.plan)
+        problems = review(plan, read(a.visual) if a.visual else None)
         if not a.visual:
             print("仅统计计划几何，实际图页待视觉复核")
+            if plan.get("visualRequired"):
+                problems.append("交付检查需 --visual 和逐页实际观察记录")
     elif a.cmd == "snapshot":
         project = Path(a.project).resolve(strict=True)
         if project.suffix.lower() != ".eprj3":

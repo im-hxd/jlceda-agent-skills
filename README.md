@@ -85,6 +85,18 @@ if ($LASTEXITCODE -eq 0) {
 
 升级后重新抓取快照、生成工单计划并复审。六个入口共用[工程规则](skills/easyboard/references/engineering-rules.md#六个入口共用规则)，保留每轮电气预审与写后独立复审。EBX 对上游接口做兼容性检查，不覆盖 EasyBoard 源码。[工单字段、比较容差与适用范围](skills/easyboard/references/ebx.md#工单与保存后复核) · [专项回归用例](tests/test_delivery.py)
 
+### 固定分区样式与模型看图
+
+新建原理图或获准整页重排时，EBX 统一绘制蓝灰细框、浅蓝灰标题带、深蓝底白字编号、加粗功能名和右对齐副标题。跨页连续编号，备注在左下角留位。上游 EasyBoard 保持原样，局部改图不会强制重排。
+
+`blocks` 只需原有的 `name` 和 `refs`。右侧默认取主器件型号或本区电源网名。可用 `mainRef` 指定本区的主器件，或直接提供核实过的 `subtitle`。`notes` 只填有依据的设计说明。
+
+```json
+{"name":"输入保护与双路供电","refs":["J1","F1","D3","D4"],"subtitle":"12 V / USB VBUS","notes":["D3、D4 隔离两路输入，防止倒灌"]}
+```
+
+**排完图后，当前 AI 需亲自查看每页原生 PNG。** 构建完成后在运行目录读取 `ebx-plan.json` 和 `ebx-visual.json`。先看整页，再放大检查标题、备注、引脚和标签。逐页填写观察记录，通过后运行 `easyboard ebx audit ebx-plan.json --visual ebx-visual.json`。图片变更后重新复核。没有视觉工具时保持待核，程序不会自动代签或调用外部视觉服务。[复核流程](skills/easyboard/references/ebx.md#分区和视觉复核) · [离线样式测试](tests/test_zone_style.py)
+
 ### 一次启用与恢复
 
 先安装上游和六个 Skill。以下命令在**实际安装的 skills 目录的上一级**执行。CC Switch 用户可在 `~/.cc-switch` 下执行。不要绑定临时下载目录。使用 Python 3.10+，Windows 生成入口需要带 pip 的 Python。
