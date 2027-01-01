@@ -99,6 +99,10 @@ class Sheets(unittest.TestCase):
             record = ebx.read(v)
             self.assertTrue(ebx.review(plan, record))
             record["P1"].update(ok=True, notes="fixture only")
+            self.assertTrue(ebx.review(plan, record))
+            plan.update(
+                visualRequired=True, schematicUuid="fixture", exportHashes=[ebx.native_hash(image)]
+            )
             self.assertFalse(ebx.review(plan, record))
             image.write_bytes(image.read_bytes() + b"x")
             self.assertTrue(ebx.review(plan, record))

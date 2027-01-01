@@ -91,9 +91,18 @@ easyboard ebx target spec.json  # 可选，核对已有工程、板名及 UUID�
 ### 选型与原理图
 
 - **器件选型**　在满足电气和工艺要求的前提下，优先选成熟、通用且便于采购的国产方案。立创库用于核对 C 编号、符号和封装，自购默认按淘宝可检索的完整型号整理。贴片阻容优先英制 **0603**，结合耐压、功耗、降额和有效容量判断适用性。[选型规则](skills/easyboard/references/engineering-rules.md#选型)
-- **图纸默认 A4 横向、单页紧凑分区。** 按电源和信号关系安排功能区，模块顺序由设计者决定。EBX 尝试区内换行、电容转向、密脚向两边引出和跨页空位回填。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
+- **图纸默认 A4 横向、单页紧凑分区。** 按电源和信号关系安排功能区，模块顺序由设计者决定。EBX 在大器件旁排列小支路，试排电容朝向、密脚引出、重复模块对齐和跨页空位回填。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
 
-`schematic.layout` 默认采用 `zones`。明确要求最多几页时可设 `schematic.maxPages`，超限即报错。`zoneFill` 显示各页分区外框占可用面积的比例，便于发现稀疏页。`schematic.zoneStyle` 只控制外观。两种风格均保留跨页编号、显式备注和逐页视觉复核。
+**写入前先看分区。** 新图或整页重排可在工程外运行以下命令。第一条通过嘉立创 CLI 读取[符号几何](https://prodocs.lceda.cn/cn/api/reference/pro-api.lib_symbol.html)，不写工程。调整功能块后，第二条复用同版几何离线比较。
+
+```sh
+easyboard ebx preview spec.json draft-01
+easyboard ebx preview revised.json draft-02 --symbols draft-01/symbol_geometry.json
+```
+
+打开 `map-*.png` 检查模块排列，多页可先看 `overview-*.png`。如有过多空页、重复电路错行或频繁跨页，调整 `blocks` 后再排。`draft.json` 保存候选坐标。预排图用方框表示符号占位，缺 Pillow 时仅生成 JSON。最终文字和接线需由主模型逐页查看构建后导出的嘉立创原图。
+
+`schematic.layout` 默认采用 `zones`。`pages` 会强制每个功能块独占一页。遇到这种规格，预排还会尝试合页，可行时在 `zones/` 输出候选，保留输入文件。明确要求最多几页时可设 `schematic.maxPages`，超限即报错。`zoneFill` 显示各页分区外框占可用面积的比例，便于发现稀疏页。`schematic.zoneStyle` 只控制外观。两种风格均保留跨页编号、显式备注和逐页视觉复核。
 
 | `zoneStyle` | 分区效果 |
 | --- | --- |
@@ -354,7 +363,7 @@ if ($LASTEXITCODE -eq 0) {
 
 ### 开发与回归测试
 
-在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[电气核验与写铜拦截](tests/test_electrical.py)、[工程绑定、后台连接与原生导图](tests/test_runtime.py)、[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
+在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[分区预排与合页](tests/test_pagination.py)、[电气核验与写铜拦截](tests/test_electrical.py)、[工程绑定、后台连接与原生导图](tests/test_runtime.py)、[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
 
 ## 致谢与许可
 

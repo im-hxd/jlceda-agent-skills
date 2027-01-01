@@ -42,11 +42,17 @@ def review(plan, visual=None):
             return ["复审记录与实际图页集合不一致"]
         if any(not isinstance(item, dict) for item in visual.values()):
             return ["复审记录应逐页填写"]
-        if plan.get("exportHashes") is not None and sorted(plan["exportHashes"]) != sorted(
+        if not (
+            plan.get("visualRequired") is True
+            and plan.get("schematicUuid")
+            and plan.get("exportHashes")
+        ):
+            return ["缺少本轮原生原理图导出证据，预排图不能用于视觉验收"]
+        if sorted(plan["exportHashes"]) != sorted(
             str(item.get("sha256", "")) for item in visual.values()
         ):
             problems.append("图像集合不属于本次导出")
-        if len(names) > 1 and plan.get("visualRequired"):
+        if len(names) > 1:
             reason = visual[names[0]].get("pagination")
             if not isinstance(reason, str) or not reason.strip():
                 problems.append("多页图须在首条 pagination 记录合并评估与分页依据")
@@ -371,6 +377,9 @@ def enhanced_planner(spec_path=None):
             else:
                 plan["pageHashes"] = {name: r["sha256"] for name, r in template.items()}
                 save(dest, template)
+                from ebxlib.overview import contact
+
+                contact([entry["image"] for entry in template.values()], Path(run_dir))
                 result["ebxVisual"] = dict(status="pending", record=str(dest))
             save(Path(run_dir) / "ebx-plan.json", plan)
             print(
@@ -386,6 +395,8 @@ def enhanced_planner(spec_path=None):
             problems = review(plan)
         if problems:
             raise ValueError(" / ".join(problems))
+        if plan["pagination"]["explicitPages"]:
+            print("[EBX] 规格 pages 强制每块一页，普通功能分区请使用 zones。", file=sys.stderr)
         if len(plan["pages"]) > 1:
             print(
                 "[EBX] 多页候选，请检查 zoneFill、空白和分组，首条视觉记录填写 pagination。",
@@ -421,6 +432,7 @@ def run(argv):
         "recover": "project board output",
         "visual": "plan directory output",
         "plan": "spec symbols output",
+        "preview": "spec directory",
         "audit": "plan",
         "snapshot": "project board output",
         "stack": "snapshot job",
@@ -439,7 +451,11 @@ def run(argv):
             p.add_argument("--plan", help="同版 ebx-plan.json，核对图中命名信号")
         if cmd == "recover":
             p.add_argument("--show", action="store_true")
-        if cmd == "plan":
+        if cmd == "preview":
+            p.add_argument(
+                "--symbols", help="原生 symbol_geometry 步骤，省略时由 CLI 无头读取器件库"
+            )
+        if cmd in ("preview", "plan"):
             p.add_argument("--parts", help="同版 resolve_parts 步骤，用于分区主器件型号")
         if cmd == "audit":
             p.add_argument("--visual", help="逐页复审记录")
@@ -516,13 +532,19 @@ def run(argv):
             data = native.capture(*pair)
             save(a.output, data)
             print("仅回读，未重放导入。请核对位号、焊盘网络与原备份。器件数", len(data["pads"]))
-    elif a.cmd == "plan":
+    elif a.cmd in ("plan", "preview"):
         from easyboard.design.lint import floating_pins
         from easyboard.design.spec import DesignSpec
 
         _, sheets = upstream()
         s = DesignSpec.load(Path(a.spec))
-        step = read(a.symbols)
+        from ebxlib import overview
+
+        if a.cmd == "preview":
+            folder = Path(a.directory).resolve()
+            if folder.exists():
+                raise ValueError("预览目录已存在，请选新目录")
+        step = read(a.symbols) if a.symbols else overview.symbols(s)
         if step.get("name") != "symbol_geometry" or step.get("ok") is not True:
             raise ValueError("需要成功的 symbol_geometry 步骤文件")
         geo = {p.ref: step["output"][p.lcsc] for p in s.parts}
@@ -531,9 +553,32 @@ def run(argv):
             from easyboard.cli import read_part_records
 
             devices = read_part_records(a.parts, s) if a.parts else None
-            plan = sheets.plan(s, geo, s.layout, s.blocks, source=read(a.spec), devices=devices)
-            save(a.output, plan)
+            source = read(a.spec)
+            if a.cmd == "preview":
+                folder.mkdir(parents=True, exist_ok=False)
+                save(folder / "symbol_geometry.json", step)
+                if s.layout == "pages":
+                    print("当前规格强制每块一页，仅在用户明确分册时保留 pages。")
+                    try:
+                        alt = sheets.plan(s, geo, "zones", s.blocks, source=source, devices=devices)
+                    except ValueError as exc:
+                        print("合页候选受限", exc)
+                    else:
+                        if not review(alt):
+                            candidate = folder / "zones"
+                            candidate.mkdir()
+                            save(candidate / "draft.json", alt)
+                            print("同版符号按 zones 预计页数", len(alt["pages"]))
+                            overview.preview(alt, candidate)
+            plan = sheets.plan(s, geo, s.layout, s.blocks, source=source, devices=devices)
             problems = review(plan)
+            if a.cmd == "preview":
+                save(folder / "draft.json", plan)
+                print("排版", plan["pagination"])
+                if not problems:
+                    overview.preview(plan, folder)
+            else:
+                save(a.output, plan)
     elif a.cmd == "visual":
         save(a.output, visual_template(read(a.plan), Path(a.directory).glob("*.png")))
     elif a.cmd == "audit":
@@ -612,6 +657,7 @@ if __name__ == "__main__":
                 "doctor",
                 "ready",
                 "target",
+                "preview",
                 "check",
                 "export",
                 "plan",

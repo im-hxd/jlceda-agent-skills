@@ -15,6 +15,7 @@ description: >
 ## 整板交付
 
 - 从使用条件推导电源、接口、负载、结构和关键风险。按[规格](references/spec-format.md)落实真实引脚、额定值和装配要求。初次打样按需查[检查表](references/first-board.md)与[硬件索引](references/hardware/index.md)。
+- 新画或整阶段重排原理图，先用 `easyboard ebx preview spec.json draft-01` [试排](references/ebx.md#原理图)。主模型看分区图，遇到碎页或阅读跳跃先改分组再排。默认 A4 横向 `zones`，仅明确要求每块一页才用 `pages`。
 - 默认沿用已有空板，用 `easyboard build spec.json --stage board`，明确新建工程才加 `--target new-project`，经 [EBX](references/ebx.md) 完成原理图和摆位。已有工程按[流程](references/board-workflow.md#流程)定位原板，局改不重建。按[电气核验](references/ebx.md#原理图电气核验)处理网表差异、原理图 DRC 和警告。主模型逐页看原生 PNG，核对分页与实际布局，布局与写铜后按[原生导出](references/ebx.md#原生图像与会话)后台核图，不截桌面。完成[视觉验收](references/ebx.md#分区和视觉复核)后再写铜。
 - 主动继续[布线与实铜验收](../easyboard-route/SKILL.md)。报告工程位置、实际完成范围、关键余量、未连、DRC、待核及样机验证项。未通过时保留最佳可复现方案并指出具体阻塞，不能称可投板。
 
