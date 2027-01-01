@@ -126,18 +126,10 @@ class Sheets(unittest.TestCase):
             ebx.save(files[1], dict(name="symbol_geometry", ok=True, output={"C100": sym}))
             self.assertFalse(ebx.run(["plan", *files]))
 
-            def mock(args):
-                self.assertIn("--no-route", args)
-                self.assertEqual(
-                    ebx.read(files[-1])["pages"][0]["zones"],
-                    mod.plan_drawing(DesignSpec.from_dict(cfg), dict(D1=sym, D2=sym))["pages"][0][
-                        "zones"
-                    ],
-                )
-                return 0
-
-            with patch("easyboard.cli.main", side_effect=mock):
-                self.assertFalse(ebx.run(["build", files[0], "--stage", "board"]))
+            with patch("ebxlib.editor.connect") as client:
+                with self.assertRaisesRegex(ValueError, "--preview"):
+                    ebx.run(["build",files[0],"--stage","board"])
+                client.assert_not_called()
             self.assertIs(mod.plan_drawing, original)
 
 

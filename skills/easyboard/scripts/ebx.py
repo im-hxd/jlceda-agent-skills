@@ -130,7 +130,6 @@ def upstream():
 
 
 def build(argv):
-    from easyboard.cli import main
     from easyboard.design.spec import DesignSpec
 
     if not argv or argv[0].startswith("-"):
@@ -145,14 +144,9 @@ def build(argv):
         raise ValueError(
             "仅支持显式 --stage board 或 schematic 的自动排版。局改、布局和布线另走专用入口"
         )
-    from easyboard import cli
-    from ebxlib import projects
+    from ebx_cli import dispatch
 
-    with routing_disabled(), enhanced_planner(argv[0]) as calls, projects.targets(cli):
-        result = main(["build", *argv, "--no-route"])
-        if not result and not calls and not any(x in ("--help", "-h") for x in argv):
-            raise ValueError("上游未调用增强排版，需核查工程")
-        return result
+    return dispatch(["build", *argv, "--no-route"])
 
 
 @contextmanager
@@ -315,7 +309,7 @@ def styled_zones(invoke, session, payload, pages):
 
 
 @contextmanager
-def enhanced_planner(spec_path=None):
+def enhanced_planner(spec_path=None, approval=None):
     from easyboard.design import sch_draw
 
     pipeline, sheets = upstream()
@@ -327,10 +321,15 @@ def enhanced_planner(spec_path=None):
     source = read(spec_path) if spec_path else {}
     sheets.zone_style.selection(source)  # Reject bad options before creating the project.
     rendered = False
+    live_geometry = False
 
     @wraps(invoke)
     def enhanced(session, script, args=None, timeout_ms=120000):
-        nonlocal rendered
+        nonlocal rendered, live_geometry
+        if approval and script in ("create_project", "add_board", "prepare_pages", "sch_refresh"):
+            approval.current()
+            if not live_geometry or (script in ("prepare_pages", "sch_refresh") and not calls):
+                raise ValueError("缺少实时符号或排版复核，停止创建或写入图页")
         if script == "draw_zones":
             if not calls or rendered:
                 raise ValueError("缺少 EBX 排版计划或重复绘制")
@@ -341,6 +340,9 @@ def enhanced_planner(spec_path=None):
         result = invoke(session, script, args, timeout_ms)
         if script == "resolve_parts":
             devices.update(result)
+        if script == "symbol_geometry" and approval:
+            approval.verify_geometry(result, devices)
+            live_geometry = True
         if script in ("prepare_pages", "sch_refresh"):
             pages[:] = result["pages"]
             if calls:
@@ -390,7 +392,16 @@ def enhanced_planner(spec_path=None):
         return result
 
     def checked(*args, **kwargs):
-        plan = sheets.plan(*args, **kwargs, source=source, devices=devices)
+        plan = sheets.plan(
+            *args,
+            **kwargs,
+            source=source,
+            devices=devices,
+            variant=approval.variant if approval else 0,
+        )
+        if approval:
+            approval.verify_plan(plan)
+            plan["draftApproval"] = approval.proof
         with redirect_stdout(sys.stderr):
             problems = review(plan)
         if problems:
@@ -433,6 +444,7 @@ def run(argv):
         "visual": "plan directory output",
         "plan": "spec symbols output",
         "preview": "spec directory",
+        "precheck": "spec directory",
         "audit": "plan",
         "snapshot": "project board output",
         "stack": "snapshot job",
@@ -481,6 +493,14 @@ def run(argv):
         from easyboard.sim import find_ngspice
 
         print("增强排版接口可用。未启动编辑器。")
+        try:
+            from PIL import Image
+        except ImportError:
+            print(
+                f'预排复核缺少 Pillow，请为 "{sys.executable}" 安装 Pillow，原理图与整板构建已拦截'
+            )
+        else:
+            print("预排复核已启用，Pillow", Image.__version__, "构建须提供 --preview 已复核目录")
         print("ngspice（可选）", find_ngspice() or "未检测到，将仅做基础直流估算")
     elif a.cmd == "ready":
         from ebxlib import editor
@@ -532,28 +552,57 @@ def run(argv):
             data = native.capture(*pair)
             save(a.output, data)
             print("仅回读，未重放导入。请核对位号、焊盘网络与原备份。器件数", len(data["pads"]))
+    elif a.cmd == "precheck":
+        from easyboard.design.spec import DesignSpec
+        from ebxlib import preflight
+
+        preflight.Approval(a.directory, Path(a.spec), DesignSpec.load(Path(a.spec)))
+        print("预排复核记录与当前规格和图页一致。正式构建使用 --preview", a.directory)
     elif a.cmd in ("plan", "preview"):
         from easyboard.design.lint import floating_pins
         from easyboard.design.spec import DesignSpec
 
         _, sheets = upstream()
         s = DesignSpec.load(Path(a.spec))
-        from ebxlib import overview
+        from ebxlib import overview, preflight
 
         if a.cmd == "preview":
             folder = Path(a.directory).resolve()
             if folder.exists():
                 raise ValueError("预览目录已存在，请选新目录")
-        step = read(a.symbols) if a.symbols else overview.symbols(s)
-        if step.get("name") != "symbol_geometry" or step.get("ok") is not True:
-            raise ValueError("需要成功的 symbol_geometry 步骤文件")
-        geo = {p.ref: step["output"][p.lcsc] for p in s.parts}
+            if not importlib.util.find_spec("PIL"):
+                raise ValueError(
+                    "预排复核需要 Pillow，请在 easyboard ebx doctor 所示的 Python 环境安装"
+                )
+        from easyboard.cli import read_part_records
+
+        source = read(a.spec)
+        devices = read_part_records(a.parts, s) if a.parts else None
+        if (
+            a.cmd == "preview"
+            and devices is None
+            and sheets.zone_style.selection(source) == "bluegray"
+        ):
+            if a.symbols:
+                cache = Path(a.symbols).with_name("draft-parts.json")
+                if cache.is_file() and read(cache) is not None:
+                    devices = read_part_records(cache, s)
+                elif (
+                    any(b.get("subtitle") is None for b in source.get("blocks", [])) or not s.blocks
+                ):
+                    raise ValueError(
+                        "蓝灰自动副标题需同时提供 --parts 同版器件记录，或省略 --symbols 让 CLI 读取两份数据"
+                    )
+            else:
+                devices = {}
+        step = (
+            read(a.symbols)
+            if a.symbols
+            else overview.symbols(s, devices=devices if not a.parts else None)
+        )
+        geo = preflight.geometry(s, step)
         problems = [q["message"] for q in floating_pins(s, geo) if q["level"] == "error"]
         if not problems:
-            from easyboard.cli import read_part_records
-
-            devices = read_part_records(a.parts, s) if a.parts else None
-            source = read(a.spec)
             if a.cmd == "preview":
                 folder.mkdir(parents=True, exist_ok=False)
                 save(folder / "symbol_geometry.json", step)
@@ -573,10 +622,9 @@ def run(argv):
             plan = sheets.plan(s, geo, s.layout, s.blocks, source=source, devices=devices)
             problems = review(plan)
             if a.cmd == "preview":
-                save(folder / "draft.json", plan)
                 print("排版", plan["pagination"])
                 if not problems:
-                    overview.preview(plan, folder)
+                    preflight.emit(folder, source, step, devices, plan)
             else:
                 save(a.output, plan)
     elif a.cmd == "visual":
@@ -658,6 +706,7 @@ if __name__ == "__main__":
                 "ready",
                 "target",
                 "preview",
+                "precheck",
                 "check",
                 "export",
                 "plan",

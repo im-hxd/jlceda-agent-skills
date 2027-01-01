@@ -34,8 +34,8 @@
 4. 在客户端实际使用的终端执行该脚本的 status 和 easyboard ebx doctor。
    核实六个 Skill、启动器、EBX 脚本、Python 和上游模块路径，说明重载及恢复方法。
    不要用新建或修改工程验证安装。
-5. 用 doctor 列出的 EasyBoard Python 检查能否导入 PIL。缺少时说明如何在该环境安装 Pillow，
-   并提示跳过后无法生成分区预览 PNG 和多页总览。
+5. 用 doctor 列出的 EasyBoard Python 检查能否导入 PIL。原理图和整板构建需要 Pillow。
+   若该用户环境缺少 Pillow，请安装到同一环境并再次检查。安装受限时说明哪些功能不可用。
 6. 检查可选的 ngspice。已有则复用，缺少时让我选择安装或跳过。
    选择安装后用官方发行包或系统包管理器安装，并用临时电路验证。
 
@@ -59,10 +59,11 @@
 | 任务 | 命令 | 看什么 |
 | --- | --- | --- |
 | [写图前比较分区](#选型与原理图) | `easyboard ebx preview spec.json draft-01` | 图页数量、分区顺序和留白 |
+| [检查预排记录或退回重排](#预排视觉复核) | `easyboard ebx precheck spec.json draft-01` | 检查主模型的逐页记录，退回时查看新候选 |
 | [只读核验已有工程](#原理图电气核验) | `easyboard ebx check spec.json check-01` | 实际网表与规格的差异、原理图 DRC 明细 |
 | [核对逐页看图记录](#原理图图面复核) | `easyboard ebx audit ebx-plan.json --visual ebx-visual.json` | 本次原生导出是否覆盖全部图页，记录是否对应同版图片 |
 
-前两条命令在工程外运行，每次使用新的输出目录。第三条在本次构建的运行目录中执行，先由主模型看完原图并填写复核记录。
+`preview` 和 `check` 在工程外使用新目录。`precheck` 读取已有预排目录。`audit` 在本次构建的运行目录中执行，先由主模型看完原图并填写复核记录。
 
 ## 工程与后台运行
 
@@ -105,14 +106,22 @@ easyboard ebx target spec.json  # 可选，核对已有工程、板名及 UUID�
 - **器件选型**　在满足电气和工艺要求的前提下，优先选成熟、通用且便于采购的国产方案。立创库用于核对 C 编号、符号和封装，自购默认按淘宝可检索的完整型号整理。贴片阻容优先英制 **0603**，结合耐压、功耗、降额和有效容量判断适用性。[选型规则](skills/easyboard/references/engineering-rules.md#选型)
 - **图纸默认 A4 横向、单页紧凑分区。** 按电源和信号关系安排功能区，模块顺序由设计者决定。EBX 在大器件旁排列小支路，试排电容朝向、密脚引出、重复模块对齐和跨页空位回填。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
 
-**写入前先看分区。** 新图或整页重排可在工程外运行以下命令。第一条通过嘉立创 CLI 读取[符号几何](https://prodocs.lceda.cn/cn/api/reference/pro-api.lib_symbol.html)，不写工程。只调整 `blocks` 时，将修改后的规格另存为 `revised.json`，再用第二条命令离线比较。新增或替换器件后，重新读取对应的符号几何。
+#### 预排视觉复核
+
+**升级提示**　原理图和整板构建现在必须传入 `--preview 已复核目录`，包括默认的 `easyboard build`。旧预排目录缺少复核表时需重新预排。仅做 PCB 布局、离线规划或只读检查不受影响。
+
+1. **先预排。** 在工程外执行 `easyboard ebx preview spec.json draft-01`，通过嘉立创 CLI 读取[符号几何](https://prodocs.lceda.cn/cn/api/reference/pro-api.lib_symbol.html)。预排不写工程。
+2. **模型看图。** 主模型逐页打开 `map-*.png`，看阅读顺序、分区留白、重复通道和合页机会。在 `draft-review.json` 每页填写图中五位 `code`、包含本页位号或区名的具体观察 `notes`，以及布尔值 `ok`。多页通过时还要在顶层 `pagination` 说明分页理由。模型自行完成，用户无需抄码。
+3. **不合理就退回。** 对应页填 `ok=false`，完成各页记录后执行 `easyboard ebx precheck spec.json draft-01`。退回时命令返回非零，在 `reflow/` 尝试生成不同的排列。新图仍须复核。若功能分组本身有问题或候选耗尽，模型调整 `blocks`，用 `easyboard ebx preview spec.json draft-02 --symbols draft-01/symbol_geometry.json` 重新预排。更换器件时重新读取符号。
+4. **通过后写入。** 构建会自动核对记录、图像、规格与实际排版。以下命令适用于已授权绘制的空板，目录换成实际通过的那一轮。整板任务将 `schematic` 换为 `board`。
 
 ```sh
-easyboard ebx preview spec.json draft-01
-easyboard ebx preview revised.json draft-02 --symbols draft-01/symbol_geometry.json
+easyboard build spec.json --stage schematic --preview draft-01
 ```
 
-打开 `map-*.png` 检查模块排列，多页可先看 `overview-*.png`。如有过多空页、重复电路错行或频繁跨页，调整 `blocks` 后再排。`draft.json` 保存候选坐标。预排图用方框表示符号占位，缺 Pillow 时仅生成 JSON。最终文字和接线需由主模型逐页查看构建后导出的嘉立创原图。
+五位短码只出现在预排图上。程序能检查图片和记录是否匹配，无法判断模型是否认真读图。预排图只表示符号占位，最终文字、标签和接线仍须[逐页核对原生导出图](#原理图图面复核)。[预排复核细节](skills/easyboard/references/ebx.md#预排复核)
+
+#### 分区与标题
 
 `schematic.layout` 默认采用 `zones`。`pages` 会强制每个功能块独占一页。遇到这种规格，预排还会尝试合页，可行时将候选写入 `draft-01/zones/`，保留输入文件。采用合页方案时，将待绘规格中的 `schematic.layout` 改为 `zones` 后再预排。明确要求最多几页时可设 `schematic.maxPages`，超限即报错。`zoneFill` 显示各页分区外框占可用面积的比例，便于发现稀疏页。`schematic.zoneStyle` 只控制外观。两种风格均保留跨页编号、显式备注和逐页视觉复核。
 
@@ -299,7 +308,7 @@ node skills/easyeda-schematic-review/scripts/review.mjs run --source file --netl
 | 使用范围 | 环境要求 |
 | --- | --- |
 | 设计与绘图 | Python 3.10+、[上游 EasyBoard](https://github.com/gjjjjjjjjjy/easyboard#快速上手)、带 CLI 的嘉立创 EDA 专业版。Windows 生成启动器建议使用带 pip 的 Python。 |
-| 分区预览图与多页总览 | 在 `easyboard ebx doctor` 显示的 Python 环境中安装 Pillow。缺少时仍可生成预排 JSON 和导出嘉立创原生图页。 |
+| 预排复核与写图 | 在 `easyboard ebx doctor` 显示的 Python 环境安装 Pillow。缺少时仍可用 `ebx plan` 离线估算坐标和导出已有工程的原生图页，但原理图和整板构建会被拦截。 |
 | 离线网表审查 | Node.js 18+ 和嘉立创格式的 `.enet` 文件。 |
 | 直流工作点仿真 | 可选安装 ngspice。缺少时仍可绘图。 |
 
@@ -385,7 +394,7 @@ if ($LASTEXITCODE -eq 0) {
 
 ### 开发与回归测试
 
-在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[分区预排与合页](tests/test_pagination.py)、[电气核验与写铜拦截](tests/test_electrical.py)、[工程绑定、后台连接与原生导图](tests/test_runtime.py)、[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
+在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[写图前复核与退回重排](tests/test_preflight.py)、[分区预排与合页](tests/test_pagination.py)、[电气核验与写铜拦截](tests/test_electrical.py)、[工程绑定、后台连接与原生导图](tests/test_runtime.py)、[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
 
 ## 致谢与许可
 

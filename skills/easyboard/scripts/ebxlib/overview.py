@@ -5,11 +5,13 @@ from math import ceil
 from functools import lru_cache
 
 
-def symbols(spec):
+def symbols(spec, *, devices=None):
     from . import editor
 
     codes = sorted({p.lcsc for p in spec.parts})
     with editor.connect().session(headless=True) as session:
+        if devices is not None:
+            devices.update(session.invoke("resolve_parts", dict(lcsc=codes), 180000))
         data = session.invoke("symbol_geometry", dict(lcsc=codes), 180000)
         missing = [
             code
@@ -21,15 +23,14 @@ def symbols(spec):
         return dict(name="symbol_geometry", ok=True, output=data)
 
 
-def preview(plan, folder):
+def maps(plan, codes=None):
     """Reserve geometry only. No actual circuit representation or native acceptance."""
     from easyboard.design.sch_layout import SHEETS
 
     try:
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
-        print("[EBX] 无 Pillow，仅生成 JSON 坐标计划。", file=sys.stderr)
-        return
+        raise ValueError("预排复核需要 Pillow，请用 easyboard ebx doctor 所示 Python 安装后重试")
 
     @lru_cache(None)
     def font(size):
@@ -70,6 +71,11 @@ def preview(plan, folder):
             fill="#416078",
             font=font(24),
         )
+        if codes is not None:
+            # Keep the visual check inside the reserved title block, off the actual EDA sheet.
+            draw.text(
+                xy(w - 720, 65), f"PAGE CODE    {codes[i - 1]}", font=font(40), fill="#123d54"
+            )
         for z in page["zones"]:
             x, y, width, height = (z[k] for k in ("x", "y", "width", "height"))
             rect(x, y, width, height, "#fafcfd", "#65819a")
@@ -98,6 +104,18 @@ def preview(plan, folder):
         for flag in page["flags"]:
             x, y = xy(flag["x"], flag["y"])
             draw.ellipse((x - 4, y - 4, x + 4, y + 4), fill="#c2532d")
+        yield img
+
+
+def page_codes(count):
+    from random import SystemRandom
+
+    return [str(n) for n in SystemRandom().sample(range(10000, 100000), count)]
+
+
+def preview(plan, folder, *, review=False):
+    codes = page_codes(len(plan["pages"])) if review else None
+    for i, img in enumerate(maps(plan, codes), 1):
         img.save(folder / f"map-{i:02d}.png")
     print("[EBX] 仅供分区预览，不计入图面验收", folder, file=sys.stderr)
     contact(sorted(folder.glob("map-*.png")), folder, draft=True)

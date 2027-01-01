@@ -4,7 +4,7 @@
 
 - 用已知工程的真实名称填写 `project.name`。名称不符合上游格式或工程在自定义目录时，用合法规格名并指定 `project.path` 指向现有本地 `.eprj3`。不从任务描述另造工程名来绕过匹配。目录与工程文件须同名。不要扫描整盘。
 - 已知规格可用 `easyboard ebx target spec.json` 获取路径、板名和文档 UUID。`build` 内置相同检查。优先采用显式路径，否则核对活动会话、规格目录、工作目录、同一运行目录的绑定和历史报告以及客户端默认工程目录。只匹配同名工程。多个候选要求指定路径，多块板用明确的 `project.board` 或同一规格的有效绑定。路径丢失、占用或身份改变时停止。先备份再写入。
-- 已创建空板直接用 `easyboard build spec.json --stage board`。自动模式先核实单张空白原理图和 PCB 库存，再依次执行原理图与布局，保留两个运行目录。原理图阶段只查原理图，布局阶段只查 PCB。失败先回读，不能再建一块。`runs/.ebx-targets` 按规格绝对路径保存绑定，变更 `--runs` 时带上原目录。
+- 已创建空板直接用 `easyboard build spec.json --stage board --preview draft-01`（替换为[已复核目录](ebx.md#预排复核)）。自动模式先核实单张空白原理图和 PCB 库存，再依次执行原理图与布局，保留两个运行目录。原理图阶段只查原理图，布局阶段只查 PCB。失败先回读，不能再建一块。`runs/.ebx-targets` 按规格绝对路径保存绑定，变更 `--runs` 时带上原目录。
 - 用户明确要新工程才用 `--target new-project` 一次，省略首板名并记录实际返回值。明确授权加板才用 `--stage board --target new-board` 并指定未占用板名。仅获准整阶段重建时显式 `--target modify`。`--decide agent` 不授予新建或清除权限。
 
 ## 后台会话

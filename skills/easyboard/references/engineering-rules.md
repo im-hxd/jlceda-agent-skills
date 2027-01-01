@@ -114,7 +114,7 @@
 | 阶段 | 可用入口 | 重点核对 |
 |---|---|---|
 | 需求与选型 | `common`、`parts`、`pins`、`datasheet`、`calc` | 确切订货号、C 编号、封装及限制工况。把最大电流写入 `netProps.<网>.currentMa`，持续电流写入 `typicalMa`，外部承诺负载写入 `externalLoadMa`，不要重复计算载荷。 |
-| 原理图 | `lint`、`review --spec spec.json --read-symbols`、`easyboard ebx preview`、`ebx.py build` 加 `--stage schematic`、`ebx.py audit` | `blocks` 决定分区次序，`nets` 写位号和实际脚号，`pinNames` 来自手册。将导出网表与规格及原始需求分别核对。 |
+| 原理图 | `lint`、`review --spec spec.json --read-symbols`、`easyboard ebx preview`、`ebx.py build` 加 `--stage schematic --preview 已复核目录`、`ebx.py audit` | `blocks` 决定分区次序，`nets` 写位号和实际脚号，`pinNames` 来自手册。将导出网表与规格及原始需求分别核对。 |
 | 布局 | `fab`、`plan --stage placement`、`build --stage layout` | 用同版实际封装。`edge` 表达板边，`near` 指定去耦目标脚，固定机械位置使用 `atMm` 与 `rotation`。板框原点、旋转、底面镜像和单位须一致。 |
 | 布线 | `ebx.py route`、`apply`、`verify`、`inspect`、`review` | 先读板上已有规则与保留铜。`pcb.routing.differentialPairs` 仅填写当前工具支持的接口和叠层。量最终铜层，报告关键网络的设计限制、实测值和最差位置。 |
 | 交付 | `summary`、同版原生导出物 | 标注工程和板名、实际修改范围、未解风险及证据路径。已知不合格项不得归到“待核”，未运行项不得记作通过。 |

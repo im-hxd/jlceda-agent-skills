@@ -155,7 +155,7 @@ def check_blank(session, ids, stage):
             raise ValueError("已有 PCB 内容，未授权重排，停止")
 
 
-def run_bound(cli, a, handler):
+def run_bound(cli, a, handler, preview=None):
     from easyboard import pipeline
 
     spec = cli.DesignSpec.load(
@@ -174,6 +174,12 @@ def run_bound(cli, a, handler):
         raise ValueError("只有整板阶段支持在已有工程内新增板")
     if a.stage == "layout" and a.target not in (None, "modify"):
         raise ValueError("布局只适用于已有板")
+    if initial in ("board", "schematic"):
+        from .preflight import Approval
+
+        if a.project and a.project != read(path)["project"]["name"]:
+            raise ValueError("请在规格中指定实际工程名后重新预排")
+        a.ebx_approval = Approval(preview, path, spec)
     client = editor.connect(a.cli)
     t = resolve(client, path, Path(a.runs), spec, cli.default_project_root(), a.target)
     project = t["path"]
@@ -287,13 +293,13 @@ def run_bound(cli, a, handler):
 
 
 @contextmanager
-def targets(cli):
+def targets(cli, preview=None):
     original = cli.cmd_build
 
     def bound(a):
         if a.stage not in ("board", "schematic", "layout"):
             return original(a)
-        return run_bound(cli, a, original)
+        return run_bound(cli, a, original, preview)
 
     with patch.object(cli, "cmd_build", bound):
         yield

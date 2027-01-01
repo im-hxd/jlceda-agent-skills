@@ -487,7 +487,7 @@ def pack(choices, W, H, separate):
     return best
 
 
-def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None):
+def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None, variant=0):
     if mode not in ("zones", "pages"):
         raise ValueError("仅支持自动排版")
     sheet = "A4" if spec.sheet_size == "auto" else spec.sheet_size
@@ -499,9 +499,17 @@ def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None):
         raise ValueError("功能块遗漏或重复器件")
     sections = []
     for (title, refs), style in zip(blocks, zone_style.metadata(spec, blocks, source, devices)):
-        sections.extend(section_options(spec, geom, title, refs, style, owners, W, H, mode))
+        sections.extend(
+            section_options(
+                spec, geom, title, refs, style, owners, W, H, mode, compact=variant != 5
+            )
+        )
     choices = [variants for _, _, variants in sections]
-    layout = arrange(choices, W, H, mode == "pages")
+    if variant:
+        # Repack the same complete functional groups. Never change nets or page policy.
+        layout = alternate(choices, W, H, mode == "pages", variant)
+    else:
+        layout = arrange(choices, W, H, mode == "pages")
     pages = []
     for (title, style, _), (idx, x, y, w, h, parts) in zip(sections, layout):
         if idx > len(pages):
@@ -562,7 +570,7 @@ def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None):
     return dict(mode=mode, pages=pages, blocks=blocks, pagination=summary)
 
 
-def section_options(spec, geom, title, refs, style, owners, W, H, mode):
+def section_options(spec, geom, title, refs, style, owners, W, H, mode, *, compact=True):
     """Allow continuation only for an oversized zone, at intact IC group boundaries."""
     variants = {}
     failure = None
@@ -573,7 +581,7 @@ def section_options(spec, geom, title, refs, style, owners, W, H, mode):
         try:
             items = list(clusters(spec, geom, refs, title, owners, rotate))
             families.append(items)
-            for w, h, parts in options(title, items, W, H, True, style):
+            for w, h, parts in options(title, items, W, H, compact, style):
                 variants.setdefault((w, h), parts)
         except ValueError as exc:
             failure = exc
@@ -605,7 +613,7 @@ def section_options(spec, geom, title, refs, style, owners, W, H, mode):
                     style, heading=style["heading"] + suffix, notes=style["notes"] if j == 1 else []
                 )
                 try:
-                    choices = list(options(title, subset, W, H, True, meta))
+                    choices = list(options(title, subset, W, H, compact, meta))
                 except ValueError:
                     break
                 result.append((title + suffix, meta, choices))
@@ -663,6 +671,27 @@ def pairing(choices, W, H):
     return result
 
 
+def alternate(choices, W, H, separate, variant):
+    """Bounded alternatives for a rejected preview, preserving source order and titles."""
+    if variant == 1:
+        return align(pack(choices, W, H, separate), W, H)
+    if variant == 5:
+        return arrange(choices, W, H, separate)
+    if variant in (6, 7, 8) and not separate and 2 <= len(choices) <= 9:
+        grid = grid_page(choices, W, H, 1, columns_only=variant - 5)
+        if grid:
+            return align(grid, W, H)
+    if variant not in (2, 3, 4):
+        raise ValueError("未知预排方案")
+    # Try different column widths or a squat row, without clipping oversized sections.
+    target = {2: (W - 20) // 2, 3: (W - 40) // 3, 4: W}[variant]
+    constrained = []
+    for group in choices:
+        closest = min(group, key=lambda v: (abs(v[0] - target), v[1]))
+        constrained.append([closest])
+    return arrange(constrained, W, H, separate)
+
+
 def arrange(choices, W, H, separate):
     layout = pack(choices, W, H, separate)
     if (
@@ -715,7 +744,7 @@ def arrange(choices, W, H, separate):
     return align(layout, W, H)
 
 
-def grid_page(choices, W, H, page):
+def grid_page(choices, W, H, page, *, columns_only=None):
     """Use a regular reading grid only if the same blocks still fit the same sheet."""
     n = len(choices)
     best = None
@@ -729,6 +758,8 @@ def grid_page(choices, W, H, page):
     patterns = [signature(options) for options in choices]
     repeated = [i for i in range(1, n) if patterns[i] and patterns[i] == patterns[i - 1]]
     for columns in range(1, min(n, 4) + 1):
+        if columns_only and columns != columns_only:
+            continue
         rows = ceil(n / columns)
         if rows > 4 or (rows > 1 and n % columns and n % columns < columns - 1):
             continue

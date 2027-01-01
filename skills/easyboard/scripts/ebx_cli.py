@@ -1,5 +1,6 @@
 """Command adapter for one installed EasyBoard CLI. Never starts the original launcher."""
 
+import argparse
 import inspect
 import ast
 import textwrap
@@ -101,7 +102,7 @@ def guarded(cli):
         ):
             raise ValueError("手工坐标请使用限定范围的原生编辑，禁止自动重排")
         handler = original["cmd_plan_pages" if stage == "plan-pages" else "cmd_build"]
-        with ebx.enhanced_planner(a.spec) as calls:
+        with ebx.enhanced_planner(a.spec, getattr(a, "ebx_approval", None)) as calls:
             code = handler(a)
             if not code and not calls:
                 raise RuntimeError("上游未调用增强排版，请检查实际工程状态")
@@ -146,7 +147,22 @@ def dispatch(argv):
         )
     from ebxlib import projects, editor
 
-    with guarded(cli), ebx.routing_disabled(), projects.targets(cli), editor.live_commands(cli):
+    extra = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    extra.add_argument("--preview", action="append")
+    opts, argv = extra.parse_known_args(argv)
+    if opts.preview and (len(opts.preview) != 1 or "build" not in argv):
+        raise ValueError("--preview 仅用于构建，指定一个已复核目录")
+    preview = opts.preview[0] if opts.preview else None
+    if "build" in argv and ("--help" in argv or "-h" in argv):
+        note(
+            "原理图和整板构建必须加 --preview 已复核的预排目录，预排命令 easyboard ebx preview SPEC 目录"
+        )
+    with (
+        guarded(cli),
+        ebx.routing_disabled(),
+        projects.targets(cli, preview),
+        editor.live_commands(cli),
+    ):
         return cli.main(argv)
 
 

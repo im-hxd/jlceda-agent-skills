@@ -149,7 +149,23 @@ class Runtime(unittest.TestCase):
         (folder / "report.json").write_text(json.dumps(dict(ids=ids)))
         return dict(runDir=str(folder), ids=ids, ok=True)
 
-    def run_build(self, *extra):
+    def approved(self):
+        folder = self.root / "reviewed"
+        if not folder.exists():
+            cfg, sym = schematic()
+            cache = self.root / "sym.json"
+            ebx.save(cache, dict(name="symbol_geometry", ok=True, output={"C100": sym}))
+            with patch("ebxlib.overview.page_codes", return_value=["12345"]):
+                self.assertEqual(
+                    ebx.run(["preview", str(self.spec), str(folder), "--symbols", str(cache)]), 0
+                )
+            path = folder / "draft-review.json"
+            review = ebx.read(path)
+            review["pages"][0].update(ok=True, code="12345", notes="D1 与 D2 同区且间距足够")
+            path.write_text(json.dumps(review), encoding="utf8")
+        return str(folder)
+
+    def run_build(self, *extra, direct=False):
         from functools import wraps
 
         @wraps(pipeline.modify)
@@ -162,7 +178,24 @@ class Runtime(unittest.TestCase):
             patch.object(pipeline, "modify", modify),
             patch("easyboard.digest.digest", return_value="ok"),
         ):
-            return ebx_cli.dispatch(["build", str(self.spec), "--runs", str(self.runs), *extra])
+            args = [
+                "build",
+                str(self.spec),
+                "--runs",
+                str(self.runs),
+                *([] if "layout" in extra else ["--preview", self.approved()]),
+                *extra,
+            ]
+            return ebx_cli.dispatch(["ebx", *args] if direct else args)
+
+    def test_layout_only_does_not_require_preview(self):
+        self.assertEqual(self.run_build("--stage", "layout"), 0)
+        self.assertEqual(self.events, ["layout"])
+        self.assertFalse((self.root / "reviewed").exists())
+
+    def test_direct_schematic_build(self):
+        self.assertEqual(self.run_build("--stage", "schematic", direct=True), 0)
+        self.assertEqual(self.events, ["schematic"])
 
     def test_real_parser_blank(self):
         self.assertEqual(self.run_build(), 0)
