@@ -20,6 +20,19 @@ def hit(a, b):
     return all(a[i] < b[i + 2] and b[i] < a[i + 2] for i in (0, 1))
 
 
+def fan(pin, net, direction):
+    """Peel a vertical bank outwards. Keep each net on one connected polyline."""
+    x, y, side = pin
+    dy = sch.OUT[side][1]
+    size = span(net)
+    for depth in range(40, 310, 20):
+        Y = y + dy * depth
+        length = ceil((2 * size + depth + 20) / 10) * 10
+        X = x + direction * length
+        # Reserve the entire horizontal leg, including both possible text anchors.
+        yield [[x, y], [x, Y], [X, Y]], (min(x, X) - 1, Y - 1, max(x, X) + 1, Y + 10), None
+
+
 def candidates(pin, net):
     """Keep signal labels straight. Fan out flags with a single orthogonal bend."""
     x, y, side = pin
@@ -31,7 +44,9 @@ def candidates(pin, net):
         for length in range(20, max(260, size * 2 + 150), 10):
             X, Y = x + dx * length, y + dy * length
             m, n = (x + X) / 2, (y + Y) / 2
-            label = (m - size / 2, y + 1, m + size, y + 9) if dx else (x - 9, n - size, x + 9, n + size)
+            label = (
+                (m - size / 2, y + 1, m + size, y + 9) if dx else (x - 9, n - size, x + 9, n + size)
+            )
             yield [[x, y], [X, Y]], label, None
         return
 
@@ -78,13 +93,15 @@ def terminals(d, todo):
         for _, _, owner in group:
             del pending[owner]
 
-        def solve(order):
+        def solve(order, directions=None):
             # Iterative backtracking, bounded even for large connector banks.
             stack = []
             trials = 0
             while len(stack) < len(order):
                 pin, net, owner = order[len(stack)]
-                choices = iter(candidates(pin, net))
+                choices = iter(
+                    fan(pin, net, directions[owner]) if directions else candidates(pin, net)
+                )
                 while True:
                     for path, rect, flag in choices:
                         trials += 1
@@ -113,13 +130,24 @@ def terminals(d, todo):
             return stack
 
         base = len(obstacles)
-        for order in (group, group[::-1]):
+        strategies = []
+        if not key[0] and key[2] in ("top", "bottom"):
+            bank = sorted(group, key=lambda item: item[0][0])
+            if any(b[0][0] - a[0][0] < 20 for a, b in zip(bank, bank[1:])):
+                # The outermost pins turn first so no horizontal leg crosses a later exit.
+                for split in dict.fromkeys([(len(bank) + 1) // 2, len(bank) // 2, 0, len(bank)]):
+                    ways = {item[2]: (-1 if i < split else 1) for i, item in enumerate(bank)}
+                    strategies.append((bank[:split] + bank[split:][::-1], ways))
+        strategies.extend([(group, None), (group[::-1], None)])
+        for order, directions in strategies:
             del obstacles[base:]
-            result = solve(order)
+            result = solve(order, directions)
             if result:
                 break
         if not result:
-            raise ValueError(f"{d.name} {key[1]} {key[2]} 侧无安全标注空间，请拆开支路或调整引脚方向")
+            raise ValueError(
+                f"{d.name} {key[1]} {key[2]} 侧无安全标注空间，请拆开支路或调整引脚方向"
+            )
         d.rects.extend(obstacles[base:])
         for _, _, path, net, flag in result:
             d.wires.append({"line": path} if flag else {"line": path, "net": net})
@@ -189,7 +217,9 @@ def clusters(spec, geom, refs, title, owners, rotate_caps=False):
                     x, y, X, Y = box(*a, *b)
                     d.rects.append((x - 0.6, y - 0.6, X + 0.6, Y + 0.6, r + ".w"))
         todo = [
-            (key, pin, net) for key, (pin, net) in pins.items() if key[0] in group and key not in linked
+            (key, pin, net)
+            for key, (pin, net) in pins.items()
+            if key[0] in group and key not in linked
         ]
         # Rotate only electrically independent two-pin capacitor cells.
         if rotate_caps and len(group) == 1 and ref.startswith("C") and len(todo) == 2:
@@ -255,7 +285,9 @@ def refill(choices, W, H):
         return
     indices = list(range(len(choices)))
     orders = [indices, sorted(indices, key=lambda i: -min(w * h for w, h, _ in choices[i]))]
-    orders.extend(indices[:i] + [i + 1, i] + indices[i + 2 :] for i in range(min(len(indices) - 1, 12)))
+    orders.extend(
+        indices[:i] + [i + 1, i] + indices[i + 2 :] for i in range(min(len(indices) - 1, 12))
+    )
     result = [None] * len(indices)
 
     def visit(k, taken):
@@ -284,6 +316,42 @@ def refill(choices, W, H):
             return result
 
 
+def distribute(choices, W, H):
+    """Bounded first-fit across pages, including earlier holes. Index by logical block."""
+    indices = list(range(len(choices)))
+    if len(indices) > 96:
+        return
+    for order in (indices, sorted(indices, key=lambda i: -min(w * h for w, h, _ in choices[i]))):
+        sheets, result, budget = [], [None] * len(indices), 100000
+        for i in order:
+            for page, taken in enumerate([*sheets, []]):
+                candidates = []
+                for y in sorted({0, *(b + 10 for _, _, _, b in taken)}):
+                    for x in sorted({0, *(a + 10 for _, _, a, _ in taken)}):
+                        for w, h, parts in choices[i]:
+                            budget -= 1
+                            if budget < 0:
+                                return
+                            if x + w > W or y + h > H + (180 if x + w <= W - 720 else 0):
+                                continue
+                            if any(hit((x - 10, y - 10, x + w + 10, y + h + 10), r) for r in taken):
+                                continue
+                            candidates.append((x, y, w, h, parts))
+                if not candidates:
+                    continue
+                x, y, w, h, parts = min(candidates, key=lambda v: (v[1] + v[3], v[0], v[2]))
+                if page == len(sheets):
+                    sheets.append(taken)
+                taken.append((x, y, x + w, y + h))
+                result[i] = (page + 1, x, y, w, h, parts)
+                break
+            else:
+                return
+        # Number sheets by first appearance, preserving block IDs and stream order.
+        remap = {}
+        yield [(remap.setdefault(p, len(remap) + 1), *rest) for p, *rest in result]
+
+
 def pack(choices, W, H, separate):
     """Ordered skyline search. Keep the title block and a 10-unit gutter clear."""
     if not choices or any(not v for v in choices):
@@ -299,7 +367,9 @@ def pack(choices, W, H, separate):
             for page, taken, path in states:
                 starts = [(page + 1, (), 0)] if path else []
                 if not (separate and path):
-                    starts.extend((page, taken, x) for x in sorted({0, *(r[2] + gap for r in taken)}))
+                    starts.extend(
+                        (page, taken, x) for x in sorted({0, *(r[2] + gap for r in taken)})
+                    )
                 for p, boxes, x in starts:
                     for w, h, group in variants:
                         if x + w > W:
@@ -332,6 +402,12 @@ def pack(choices, W, H, separate):
         smaller = refill(choices, W, H) or search(10)
         if smaller[-1][0] < best[-1][0]:
             best = smaller
+    if not separate and best[-1][0] > 1:
+        count = best[-1][0]
+        for trial in distribute(choices, W, H):
+            n = max(t[0] for t in trial)
+            if n < count:
+                best, count = trial, n
     return best
 
 
@@ -384,13 +460,15 @@ def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None):
                     rects=[],
                 )
             )
-        pg = pages[-1]
+        pg = pages[idx - 1]
         x, y = x + 30, 210 + H - y
         pg["zones"].append(zone_style.zone(title, style, x, y, w, h))
         for d, dx, dy in parts:
             X, Y = x + dx, y + dy
             for ref, q in d.parts.items():
-                pg["parts"].append(dict(ref=ref, x=q["x"] + X, y=q["y"] + Y, rotation=q["rotation"]))
+                pg["parts"].append(
+                    dict(ref=ref, x=q["x"] + X, y=q["y"] + Y, rotation=q["rotation"])
+                )
             for q in d.wires:
                 pg["wires"].append({**q, "line": [[a + X, b + Y] for a, b in q["line"]]})
             for q in d.flags:
@@ -401,4 +479,12 @@ def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None):
     for pg in pages:
         zone_style.validate(pg)
         pg["metrics"] = sch.readability(pg, spec, geom)
+    maximum = ((source or {}).get("schematic") or {}).get("maxPages")
+    if maximum is not None and (type(maximum) is not int or maximum < 1 or len(pages) > maximum):
+        raise ValueError(
+            f"当前方案 {len(pages)} 页，核对正整数 maxPages={maximum}，先调整分区或引出，不能缩字硬塞"
+        )
+    for pg in pages:
+        used = sum(z["width"] * z["height"] for z in pg["zones"])
+        pg["metrics"]["zoneFill"] = round(used / (W * H + max(0, W - 720) * 180), 3)
     return dict(mode=mode, pages=pages, blocks=blocks)

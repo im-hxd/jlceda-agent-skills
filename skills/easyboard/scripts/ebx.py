@@ -32,6 +32,27 @@ def review(plan, visual=None):
         raise ValueError("缺少图页")
     problems = []
     images = set()
+    if visual is not None:
+        names = [page["name"] for page in plan["pages"]]
+        if (
+            not isinstance(visual, dict)
+            or set(visual) != set(names)
+            or len(names) != len(set(names))
+        ):
+            return ["复审记录与实际图页集合不一致"]
+        if any(not isinstance(item, dict) for item in visual.values()):
+            return ["复审记录应逐页填写"]
+        if plan.get("exportHashes") is not None and sorted(plan["exportHashes"]) != sorted(
+            str(item.get("sha256", "")) for item in visual.values()
+        ):
+            problems.append("图像集合不属于本次导出")
+        if len(names) > 1 and plan.get("visualRequired"):
+            reason = visual[names[0]].get("pagination")
+            if not isinstance(reason, str) or not reason.strip():
+                problems.append("多页图须在首条 pagination 记录合并评估与分页依据")
+            notes = [str(item.get("notes", "")).strip() for item in visual.values()]
+            if len(set(notes)) != len(notes):
+                problems.append("请逐页记录不同的实际观察，不能复制相同结论")
     for page in plan["pages"]:
         name = page["name"]
         m = page.get("metrics") or {}
@@ -44,6 +65,8 @@ def review(plan, visual=None):
             m.get("overlaps"),
             "through",
             m.get("wiresThroughParts"),
+            "zoneFill",
+            m.get("zoneFill"),
             "crossings",
             m.get("crossings"),
         )
@@ -54,7 +77,8 @@ def review(plan, visual=None):
             if (
                 entry.get("ok") is not True
                 or not entry.get("image")
-                or not entry.get("notes", "").strip()
+                or not isinstance(entry.get("notes"), str)
+                or not entry["notes"].strip()
             ):
                 problems.append(f"{name} 未完成实际图面复审")
             elif plan.get("pageHashes") and plan["pageHashes"].get(name) != entry.get("sha256"):
@@ -187,7 +211,43 @@ def visual_template(plan, files):
             raise ValueError(f"{name} 不能唯一对应 PNG，请逐页核对并用 ebx visual 建立对应关系")
         image = matching[0]
         result[name] = dict(image=str(image), sha256=native_hash(image), ok=False, notes="")
+    if len(paths) != len(names):
+        raise ValueError("导出的 PNG 数量与计划页数不一致")
+    if len(names) > 1:
+        result[names[0]]["pagination"] = ""
     return result
+
+
+def schematic_key(source):
+    # The actual board name can be populated after creating the project.
+    return native.fingerprint(
+        {
+            k: source.get(k)
+            for k in ("parts", "nets", "blocks", "schematic", "pinNames", "noConnect")
+        }
+    )
+
+
+def reviewed_run(directory, snapshot, spec_path, board):
+    root = Path(directory)
+    plan = read(root / "ebx-plan.json")
+    if not plan.get("visualRequired") or not plan.get("exportHashes"):
+        raise ValueError("需要本次构建实际导出的图页记录，离线计划不能代替看图")
+    if not snapshot.get("projectUuid") or plan.get("projectUuid") != snapshot["projectUuid"]:
+        raise ValueError("图页与 PCB 工程 UUID 不一致，需同版导出与快照")
+    if not snapshot.get("schematicUuid") or plan.get("schematicUuid") != snapshot["schematicUuid"]:
+        raise ValueError("图页与目标板关联的原理图 UUID 不一致")
+    if not spec_path:
+        raise ValueError("整板写入需 --spec 核对同版原理图")
+    source = read(spec_path)
+    if (
+        schematic_key(source) != plan.get("schematicKey")
+        or source.get("project", {}).get("board", board) != board
+    ):
+        raise ValueError("规格或板名与图页不一致")
+    issues = review(plan, read(root / "ebx-visual.json"))
+    if issues:
+        raise ValueError(" / ".join(issues))
 
 
 def styled_zones(invoke, session, payload, pages):
@@ -196,7 +256,12 @@ def styled_zones(invoke, session, payload, pages):
         name = z["pageName"]
         ids = [p["uuid"] for p in pages if p["name"] == name]
         expected = {"plain": 1, "bluegray": 3}.get(z.get("zoneStyle"))
-        if len(ids) != 1 or not ids[0] or len(z.get("rectangles", [])) != expected or not z.get("texts"):
+        if (
+            len(ids) != 1
+            or not ids[0]
+            or len(z.get("rectangles", [])) != expected
+            or not z.get("texts")
+        ):
             raise ValueError(f"{name} 图页或分区图元不完整")
         grouped.setdefault(ids[0], []).append(z)
     data = dict(
@@ -234,6 +299,7 @@ def enhanced_planner(spec_path=None):
             if not calls or rendered:
                 raise ValueError("缺少 EBX 排版计划或重复绘制")
             result = styled_zones(invoke, session, args, pages)
+            calls[-1]["projectUuid"] = args["projectId"]
             rendered = True
             return result
         result = invoke(session, script, args, timeout_ms)
@@ -241,6 +307,8 @@ def enhanced_planner(spec_path=None):
             devices.update(result)
         if script in ("prepare_pages", "sch_refresh"):
             pages[:] = result["pages"]
+            if calls:
+                calls[-1]["schematicUuid"] = (args or {}).get("schematicUuid")
         return result
 
     @wraps(export)
@@ -249,7 +317,12 @@ def enhanced_planner(spec_path=None):
             raise ValueError("未执行 EBX 分区绘制，不能通过图面检查")
         result = export(sess, run_dir, page, name)
         if calls:
-            plan = dict(calls[-1], visualRequired=True)
+            plan = dict(
+                calls[-1],
+                visualRequired=True,
+                schematicKey=schematic_key(source),
+                exportHashes=sorted(native_hash(file) for file in result["imageFiles"]),
+            )
             dest = Path(run_dir) / "ebx-visual.json"
             print(f"[EBX] 待模型逐页看图，核对标题、备注、标签与连线。记录 {dest}", file=sys.stderr)
             for image in result["imageFiles"]:
@@ -277,6 +350,11 @@ def enhanced_planner(spec_path=None):
             problems = review(plan)
         if problems:
             raise ValueError(" / ".join(problems))
+        if len(plan["pages"]) > 1:
+            print(
+                "[EBX] 多页候选，请检查 zoneFill、空白和分组，首条视觉记录填写 pagination。",
+                file=sys.stderr,
+            )
         calls.append(plan)
         return plan
 
@@ -320,6 +398,11 @@ def run(argv):
             p.add_argument("--visual", help="逐页复审记录")
         if cmd == "apply":
             p.add_argument("--write", action="store_true", required=True)
+            scope = p.add_mutually_exclusive_group(required=True)
+            scope.add_argument("--review-dir", help="整板任务的本次图页复审目录，配合 --spec")
+            scope.add_argument(
+                "--pcb-only", action="store_true", help="只改已有 PCB，未生成或修改原理图"
+            )
     a = cli.parse_args(argv)
     problems = []
     if a.cmd == "doctor":
@@ -413,12 +496,18 @@ def run(argv):
                 len(patch["completed"]),
                 "待处理",
                 len(patch["remaining"]),
+                "工单外多端网焊盘（不等于未连）",
+                len(patch["outsideJob"]),
                 "展开节点",
                 patch["nodes"],
             )
         elif a.cmd == "verify":
             problems = native.verify(snap, job, read(a.patch))
         else:
+            if a.review_dir:
+                reviewed_run(a.review_dir, snap, a.spec, a.board)
+            else:
+                print("[EBX] 仅 PCB 范围，未验收原理图。", file=sys.stderr)
             problems = native.apply(
                 Path(a.project).resolve(strict=True),
                 a.board,
@@ -438,7 +527,17 @@ if __name__ == "__main__":
         if (
             args
             and args[0]
-            in ("doctor", "plan", "build", "snapshot", "apply", "recover", "stack", "route", "verify")
+            in (
+                "doctor",
+                "plan",
+                "build",
+                "snapshot",
+                "apply",
+                "recover",
+                "stack",
+                "route",
+                "verify",
+            )
             and not importlib.util.find_spec("easyboard")
         ):
             exe = shutil.which("easyboard")

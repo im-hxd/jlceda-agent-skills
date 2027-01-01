@@ -93,7 +93,9 @@ class Style(unittest.TestCase):
         altered["zones"][0]["texts"][2][0] = first["texts"][1][0] + 4
         with self.assertRaisesRegex(ValueError, "重叠"):
             zone_style.validate(altered)
-        pages[0]["rects"].append([first["x"] + 5, first["y"], first["x"] + 50, first["y"] + 30, "wire"])
+        pages[0]["rects"].append(
+            [first["x"] + 5, first["y"], first["x"] + 50, first["y"] + 30, "wire"]
+        )
         with self.assertRaisesRegex(ValueError, "冲突"):
             zone_style.validate(pages[0])
 
@@ -141,10 +143,12 @@ class Style(unittest.TestCase):
                     session = object.__new__(Session)
                     session.invoke("resolve_parts", {})
                     plan = pipeline.plan_drawing(DesignSpec.load(spec), geo)
-                    session.invoke(action, {})
+                    session.invoke(action, {"schematicUuid": "sch"})
                     payload = dict(
                         projectId="project",
-                        zones=[dict(z, pageName=p["name"]) for p in plan["pages"] for z in p["zones"]],
+                        zones=[
+                            dict(z, pageName=p["name"]) for p in plan["pages"] for z in p["zones"]
+                        ],
                     )
                     session.invoke("draw_zones", payload)
                     with self.assertRaisesRegex(ValueError, "重复"):
@@ -154,6 +158,8 @@ class Style(unittest.TestCase):
                 self.assertIs(Session.invoke, original)
                 record = ebx.read(root / "ebx-visual.json")
                 final = ebx.read(root / "ebx-plan.json")
+                self.assertEqual(final["schematicUuid"], "sch")
+                self.assertEqual(final["projectUuid"], "project")
                 self.assertTrue(ebx.review(final, record))
                 self.assertNotEqual(ebx.run(["audit", str(root / "ebx-plan.json")]), 0)
                 record["P1"].update(ok=True, notes="Fixture: checked title and notes")

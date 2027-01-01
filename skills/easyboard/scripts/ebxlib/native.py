@@ -20,7 +20,9 @@ def fingerprint(data):
             return [norm(i) for i in d]
         return round(float(d), 5) or 0 if type(d) in (int, float) else d
 
-    return hashlib.sha256(json.dumps(norm(data), sort_keys=True, allow_nan=False).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(norm(data), sort_keys=True, allow_nan=False).encode()
+    ).hexdigest()
 
 
 @contextmanager
@@ -43,7 +45,9 @@ def session(path, board, *, visible=False):
 def capture(s, meta):
     uid = meta["pcbUuid"]
     a = s.invoke(
-        "pcb_pads", dict(pcbUuid=uid, inventory=True, signalIntegrity=True, readArcLayers=True), 180000
+        "pcb_pads",
+        dict(pcbUuid=uid, inventory=True, signalIntegrity=True, readArcLayers=True),
+        180000,
     )
     a.update(s.invoke(JS, dict(read=True, pcbUuid=uid, layers=a["copper"])))
     a["meta"] = meta
@@ -60,6 +64,8 @@ def state(a):
     unordered = ("lines", "vias", "pours", "regions", "otherCopper", "arcs", "arcNets", "copper")
     return fingerprint(
         {
+            "projectUuid": a.get("projectUuid"),
+            "schematicUuid": a.get("schematicUuid"),
             "silk": a.get("silk"),
             **{k: a[k] for k in ("meta", "outline", "pads", "physicalStackup", "graphics")},
             **{k: sorted(a[k], key=fingerprint) for k in unordered},
@@ -153,14 +159,19 @@ def apply(path, board, before, job, plan, output):
     with session(path, board) as pair:
         s, meta = pair
         current = capture(*pair)
-        if state(before) != state(current) or fingerprint(propose(current, job)) != fingerprint(plan):
+        if state(before) != state(current) or fingerprint(propose(current, job)) != fingerprint(
+            plan
+        ):
             raise ValueError("板、工单或规划已变化，需重新回读并审查")
         ids = {}
         if plan.get("lines") or plan.get("vias") or plan.get("pours"):
             ids = s.invoke(
                 JS,
                 dict(
-                    pcbUuid=meta["pcbUuid"], lines=plan["lines"], vias=plan["vias"], pours=plan["pours"]
+                    pcbUuid=meta["pcbUuid"],
+                    lines=plan["lines"],
+                    vias=plan["vias"],
+                    pours=plan["pours"],
                 ),
                 300000,
             )

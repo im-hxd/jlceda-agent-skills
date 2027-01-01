@@ -24,6 +24,25 @@ class Grid:
         self.job = job
         self.step = number(job["grid"], "grid")
         self.gap = number(job["clearance"], "clearance")
+        # Extra class spacings are lower bounds, never relax the base clearance.
+        rules = job.get("rulesMil", {})
+        if not isinstance(rules, dict) or rules.keys() - {
+            "tracePad",
+            "traceTrace",
+            "viaPad",
+            "viaTrace",
+            "viaVia",
+        }:
+            raise ValueError("rulesMil 仅支持 tracePad、traceTrace、viaPad、viaTrace、viaVia")
+
+        def gap(key):
+            return max(self.gap, number(rules.get(key, self.gap), key))
+
+        self.gaps = {
+            False: {"line": gap("traceTrace"), "pad": gap("tracePad"), "via": gap("viaTrace")},
+            True: {"line": gap("viaTrace"), "pad": gap("viaPad"), "via": gap("viaVia")},
+        }
+        self.max_gap = {k: max(v.values()) for k, v in self.gaps.items()}
         self.edge = number(job["edge"], "edge")
         self.hole, self.dia = (number(x, "via") for x in job["via"])
         a, b, c, d = rect(data["outline"])
@@ -56,11 +75,15 @@ class Grid:
                     w = h = hypot(w, h)
                 elif turns % 2:
                     w, h = h, w
-                self.add(p.get("net"), p["layer"], x - w / 2, y - h / 2, x + w / 2, y + h / 2, 0, "pad")
+                self.add(
+                    p.get("net"), p["layer"], x - w / 2, y - h / 2, x + w / 2, y + h / 2, 0, "pad"
+                )
                 key = ref + "." + str(p["num"])
                 self.pads[key] = (p, x, y, w, h) if key not in self.pads else None
         for q in data["lines"]:
-            self.add(q["net"], q["layer"], q["x0"], q["y0"], q["x1"], q["y1"], q["width"] / 2, "line")
+            self.add(
+                q["net"], q["layer"], q["x0"], q["y0"], q["x1"], q["y1"], q["width"] / 2, "line"
+            )
         for q in data["vias"]:
             if q.get("type") != 0:
                 raise ValueError("暂不支持盲埋孔")
@@ -90,7 +113,8 @@ class Grid:
         if min(x - a, y - b, c - x, d - y) < r + self.edge:
             self.blocked["board edge"] += 1
             return False
-        gap = r + self.gap
+        is_via = l == 12
+        gap = r + self.max_gap[is_via]
         for cell in self.cells(x - gap, y - gap, x + gap, y + gap):
             for obj in self.index[cell]:
                 n, z, *_, kind = obj
@@ -98,7 +122,7 @@ class Grid:
                     continue
                 if n == net and (l != 12 or kind == "line"):
                     continue
-                if distance(x, y, obj) < gap:
+                if distance(x, y, obj) < r + self.gaps[is_via].get(kind, self.gap):
                     self.blocked[f"{kind} {n} @ {obj[2]:g},{obj[3]:g} layerId={z}"] += 1
                     return False
         return True
@@ -112,10 +136,15 @@ class Grid:
         layers = (
             self.layers
             if "L" not in link
-            else [self.order[i - 1] for i in link["L"] if type(i) == int and 1 <= i <= len(self.order)]
+            else [
+                self.order[i - 1] for i in link["L"] if type(i) == int and 1 <= i <= len(self.order)
+            ]
         )
         if "L" not in link:
-            layers = [self.order[0], self.order[-1]]  # Inner signal layers require a deliberate choice.
+            layers = [
+                self.order[0],
+                self.order[-1],
+            ]  # Inner signal layers require a deliberate choice.
         if (
             not layers
             or not set(layers) <= set(self.layers)
@@ -129,15 +158,48 @@ class Grid:
             p, x, y, w, h = self.pads[key]
             if p.get("net") != net or p["layer"] not in [12, *layers] or min(w, h) < pitch:
                 raise ValueError(f"{key} 网名、层或网格不适用")
-            return [(round(x / pitch), round(y / pitch), l) for l in layers if p["layer"] in (12, l)]
+            return [
+                (round(x / pitch), round(y / pitch), l) for l in layers if p["layer"] in (12, l)
+            ]
 
+        if "plane" in link and "to" in link:
+            raise ValueError("平面不能指定 to")
         src = pin(link["from"])
-        plane = link.get("plane")
+        if "waypoints" in link:
+            points = link["waypoints"]
+            if "plane" in link or "to" not in link or not isinstance(points, list) or not points:
+                raise ValueError("waypoints 仅用于明确的点对点通道")
+            dest = pin(link["to"])
+            for point in points:
+                if not isinstance(point, list) or len(point) != 3:
+                    raise ValueError("waypoints 格式为 [[xMil,yMil,L], ...]")
+                x, y, z = point
+                if (
+                    type(z) != int
+                    or not 1 <= z <= len(self.order)
+                    or self.order[z - 1] not in layers
+                ):
+                    raise ValueError(f"{net} 引导点层不在可走线范围")
+                coords = [number(a, "引导点", False) / pitch for a in (x, y)]
+                if any(abs(a - round(a)) > 1e-7 for a in coords):
+                    raise ValueError(f"{net} 引导点不在当前网格")
+                target = [(round(coords[0]), round(coords[1]), self.order[z - 1])]
+                self._segment(net, width, layers, src, target, None, zones)
+                src = target
+            self._segment(net, width, layers, src, dest, None, zones)
+            return
+        target = None if "plane" in link else pin(link["to"])
+        self._segment(net, width, layers, src, target, link.get("plane"), zones)
+
+    def _segment(self, net, width, layers, src, target, plane, zones):
+        pitch = self.step
         if plane is None:
-            dst = set(pin(link["to"]))
+            if not target:
+                raise ValueError("缺少终点或平面")
+            dst = set(target)
             tx, ty, _ = next(iter(dst))
         else:
-            if "to" in link or type(plane) != int or not 1 <= plane <= len(self.order):
+            if target is not None or type(plane) != int or not 1 <= plane <= len(self.order):
                 raise ValueError("平面连接需指定唯一物理层")
             regions = [
                 q["rect"] for q in zones if q["net"] == net and q["layer"] == self.order[plane - 1]
@@ -151,9 +213,13 @@ class Grid:
         def ok(pt):
             if pt not in cache:
                 i, j, l = pt
-                cache[pt] = self.clear(net, l, i * pitch, j * pitch, self.dia / 2 if l == 12 else margin)
+                cache[pt] = self.clear(
+                    net, l, i * pitch, j * pitch, self.dia / 2 if l == 12 else margin
+                )
             return cache[pt]
 
+        if plane is None and not any(ok(pt) for pt in dst):
+            raise ValueError(f"{net} 终点被阻挡，先检查焊盘出口和通道")
         prev, dist, heap = {}, {}, []
 
         def offer(pt, parent, cost):
@@ -193,9 +259,9 @@ class Grid:
             if plane is None:
                 if pt in dst:
                     break
-            elif any(min(x - a, y - b, c - x, d - y) > self.dia / 2 for a, b, c, d in regions) and ok(
-                (i, j, 12)
-            ):
+            elif any(
+                min(x - a, y - b, c - x, d - y) > self.dia / 2 for a, b, c, d in regions
+            ) and ok((i, j, 12)):
                 break
             last = prev[pt]
             for u, v in DIR:
@@ -243,6 +309,8 @@ def links_for(job, grid):
         if "pins" not in link:
             result.append(link)
             continue
+        if "waypoints" in link:
+            raise ValueError("指定通道请将 pins 拆成明确的 from/to")
         if "to" in link or "from" in link:
             raise ValueError("pins 与 from/to 不能混用")
         spec = dict(link)
@@ -294,7 +362,9 @@ def dedup(lines, existing):
                     if q - p > 1e-8
                 ]
             for a, b in todo:
-                coords = [x, a, x, b] if vertical else [a, slope * a + offset, b, slope * b + offset]
+                coords = (
+                    [x, a, x, b] if vertical else [a, slope * a + offset, b, slope * b + offset]
+                )
                 result.append([net, l, *coords, w])
         spans[key].append((start, end))
     return result
@@ -353,7 +423,53 @@ def propose(data, job):
         raise ValueError("已有覆铜的层不能直接叠加新区，请先核实同层边界与优先级")
     g = Grid(data, job, stack)
     tasks = links_for(job, g)
-    done, remaining, diagnostics = [], [], []
+    retry = job.get("retryBlocked", False)
+    if type(retry) is not bool:
+        raise ValueError("retryBlocked 需要布尔值")
+    g, done, remaining, diagnostics, errors = attempt(data, job, stack, zones, g, tasks)
+    if retry and remaining and done and g.visits < g.limit and monotonic() < g.deadline:
+        revised = remaining + done
+        if revised != tasks:
+            # Replan only the proposed additions, never rip up existing copper.
+            trial = Grid(data, job, stack)
+            trial.visits, trial.deadline = g.visits, g.deadline
+            trial, ok, left, stats, issues = attempt(data, job, stack, zones, trial, revised)
+            if len(left) < len(remaining):
+                g, done, remaining, diagnostics, errors = trial, ok, left, stats, issues
+            else:
+                g.visits = trial.visits
+    silk = silk_plan(data, job, g.vias, errors) if not remaining else []
+    if remaining:
+        errors.append(
+            "离线候选未完成，禁止写入。先按 diagnostics 排查端点、障碍或预算，再调整通道或顺序。"
+        )
+    scope = {key for t in tasks for key in (t["from"], t.get("to")) if key}
+    counts = Counter(p.get("net") for part in data["pads"].values() for p in part["pads"])
+    outside = sorted(
+        ref + "." + str(p["num"])
+        for ref, part in data["pads"].items()
+        for p in part["pads"]
+        if p.get("net") and counts[p["net"]] > 1 and ref + "." + str(p["num"]) not in scope
+    )
+    return dict(
+        job=job,
+        board=data.get("meta"),
+        physical=physical(data, job),
+        lines=dedup(g.lines, data["lines"]),
+        vias=g.vias,
+        pours=additions,
+        silk=silk,
+        completed=done,
+        remaining=remaining,
+        outsideJob=outside,
+        diagnostics=diagnostics,
+        errors=errors,
+        nodes=g.visits,
+    )
+
+
+def attempt(data, job, stack, zones, g, tasks):
+    done, remaining, diagnostics, errors = [], [], [], []
     # All searches, including retries, share one node counter and one deadline.
     for index, link in enumerate(tasks):
         if g.visits >= g.limit or monotonic() >= g.deadline:
@@ -362,7 +478,11 @@ def propose(data, job):
             break
         attempts = [link]
         if "to" in link and "from" in link and "plane" not in link:
-            attempts.append({**link, "from": link["to"], "to": link["from"]})
+            reverse = {**link, "from": link["to"], "to": link["from"]}
+            if isinstance(link.get("waypoints"), list):
+                reverse["waypoints"] = link["waypoints"][::-1]
+            attempts.append(reverse)
+        start_nodes = g.visits
         g.blocked.clear()
         for count, candidate in enumerate(attempts, 1):
             nl, nv = len(g.lines), len(g.vias)
@@ -395,22 +515,9 @@ def propose(data, job):
                 dict(
                     link=link,
                     attempts=count,
+                    nodes=g.visits - start_nodes,
                     blocked=[list(v) for v in g.blocked.most_common(5)],
                     resolved=link not in remaining,
                 )
             )
-    silk = silk_plan(data, job, g.vias, errors) if not remaining else []
-    return dict(
-        job=job,
-        board=data.get("meta"),
-        physical=physical(data, job),
-        lines=dedup(g.lines, data["lines"]),
-        vias=g.vias,
-        pours=additions,
-        silk=silk,
-        completed=done,
-        remaining=remaining,
-        diagnostics=diagnostics,
-        errors=errors,
-        nodes=g.visits,
-    )
+    return g, done, remaining, diagnostics, errors

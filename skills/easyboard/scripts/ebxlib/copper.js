@@ -25,7 +25,11 @@ if (a.read) {
       fontSize:d.getState_FontSize(), lineWidth:d.getState_LineWidth(), rotation:d.getState_Rotation(),
       visible:d.getState_ValueVisible(), align:d.getState_AlignMode(), keyVisible:d.getState_KeyVisible()} : null;
   }
-  return {pours, regions, otherCopper, vias, silk};
+  const project = await eda.dmt_Project.getCurrentProjectInfo();
+  if (!project?.uuid) throw Error('missing project UUID');
+  const board = (await eda.dmt_Board.getAllBoardsInfo()).find(b => b.pcb?.uuid === a.pcbUuid);
+  return {projectUuid: project.uuid, schematicUuid: board?.schematic?.uuid || null,
+    pours, regions, otherCopper, vias, silk};
 }
 for (const p of a.pours) {
   const [x,y,X,Y] = p.rect;

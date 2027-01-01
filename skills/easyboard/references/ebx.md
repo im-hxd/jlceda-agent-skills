@@ -14,7 +14,7 @@
 
 ## 原理图
 
-1. 先核对 `spec.json`、符号及网表。默认显式写 `"schematic":{"layout":"zones","sheetSize":"A4"}`，`blocks` 按信号流排列。已有相同料号的几何时先离线比较分组方案。
+1. 先核对 `spec.json`、符号及网表。默认显式写 `"schematic":{"layout":"zones","sheetSize":"A4"}`，`blocks` 按电路关系自定分组和逻辑顺序。已有相同料号的几何时先离线比较分组方案。
 
 ```sh
 python ebx.py plan spec.json runs/example/steps/07_symbol_geometry.json plan.json
@@ -29,7 +29,9 @@ python ebx.py build spec.json --stage board --target new-project --decide agent
 
 该命令仅在当前进程增强上游排版、摆位和建模，沿用上游符号、真实直连、写图和网表流程。按连线分组，密脚先预留出口，同侧联合试排、折线避让和有限回溯。试排独立两脚电容方向、区内换行和紧凑留白。按顺序优先放置，分页前限量搜索空间回填和分区组合，保留逻辑顺序与编号。找不到可用位置时分拆过宽分区或调整局部方向，不能缩字硬塞。对有重叠、穿件或缺失几何指标的计划返回非零。整板构建强制追加 `--no-route`，到布局暂停，后续另做布线和交付。上游构建可能在规划前创建工程或图页，失败后先核对实际状态。
 
-3. 完成下方的逐页视觉复核，再交付图纸。离线预排没有实际截图，不作为最终交付凭证。
+3. 上下边密脚可向两侧分散引出，先核对真实标签落点。多个分区未能同页时，程序会尝试回填前页空位，只有页数确实减少才采用。`metrics.zoneFill` 是分区外框在可用区域中的占比，仅供定位空白。若页数接近块数或末页稀疏，优先用同版符号离线改变分组、支路或块宽再对比。`schematic.maxPages` 是可选的正整数硬上限，超出时排版报错，不自动放大纸型。默认不设硬上限。不要为减少页数牺牲可读性。
+
+4. 完成下方的逐页视觉复核，再交付图纸。离线预排没有实际截图，不作为最终交付凭证。
 
 ## 分区和视觉复核
 
@@ -37,7 +39,7 @@ python ebx.py build spec.json --stage board --target new-project --decide agent
 
 EBX 在本次构建进程接管 `draw_zones`，在放置器件后用嘉立创原生矩形和文字绘制。按实际图页 UUID 核对目标，保存并关闭后继续上游布线、图框回读、网表与 PNG 导出。遇到未清理的矩形或文字会停止，先核授权与已保存状态，禁止直接叠画或自行清空。仅局改或只改 PCB 时不触发整页重排。
 
-`blocks` 仍按电源和信号流排序，`name` 只写中文功能名。两位编号跨页自动连续。蓝灰模式下，`mainRef` 可指定本区主器件，默认查找 U、IC 位号。`subtitle` 可写已核实的简短副标题，省略时优先取实际解析的主器件型号，再选本区电源网名，无依据留空。离线 `ebx plan` 有同版器件记录时加 `--parts resolve_parts.json`。`notes` 是左下角设计备注，按可用宽度换行并计入分区高度，不自动推断额定值或保护功能。文字过长先精简，不压缩字号。例子只说明字段格式。
+`blocks` 按适合阅读的逻辑编号，`name` 只写中文功能名。两位编号跨页自动连续。蓝灰模式下，`mainRef` 可指定本区主器件，默认查找 U、IC 位号。`subtitle` 可写已核实的简短副标题，省略时优先取实际解析的主器件型号，再选本区电源网名，无依据留空。离线 `ebx plan` 有同版器件记录时加 `--parts resolve_parts.json`。`notes` 是左下角设计备注，按可用宽度换行并计入分区高度，不自动推断额定值或保护功能。文字过长先精简，不压缩字号。例子只说明字段格式。
 
 ```json
 {"name":"输入保护与双路供电","refs":["J1","F1","D3","D4"],"subtitle":"12 V / USB VBUS","notes":["D3、D4 隔离两路输入，防止倒灌"]}
@@ -46,7 +48,7 @@ EBX 在本次构建进程接管 `draw_zones`，在放置器件后用嘉立创原
 **每轮排版后由当前主模型亲自看图。** 在本次运行目录使用实际页名的 `ebx-plan.json` 和自动生成的 `ebx-visual.json`。后者逐页记录原生 PNG 路径、SHA-256 和默认 `ok=false`。图像保留在本地，不自动发送给外部视觉服务。
 
 1. 用宿主的图像查看能力逐一打开 `image` 指向的同版 PNG，先看整页的图框、留白和阅读顺序，再放大编号、标题、副标题、备注、密脚、长网名、地符号与接线端点。必要时对照编辑器截图、`ebx text` 疑点和实读网表。仅看文件名、文本、哈希或几何统计均不算看图。
-2. 给每页 `notes` 写具体观察和处理结果。发现遮挡、缺失或看不清时保持未通过，在授权范围内修正后重新导出并复查。确认可读才将该页 `ok` 设为 `true`。保留独立子 Agent 复审。无视觉能力、图页缺失或已改图未重导时明确标「待视觉复核」，不能声称已验收。
+2. 给每页 `notes` 写具体观察和处理结果，引用实际位号、区域或标签，不能复制相同结论。多页时还须在第一页记录的 `pagination` 说明哪些区尝试合并、为何保留分页或用户的分图要求。发现遮挡、缺失或看不清时保持未通过，在授权范围内修正后重新导出并复查。确认可读才将该页 `ok` 设为 `true`。保留独立子 Agent 复审。无视觉能力、图页缺失或已改图未重导时明确标「待视觉复核」，不能声称已验收。
 3. 在运行目录执行 `easyboard ebx audit ebx-plan.json --visual ebx-visual.json`。缺页、记录未完成或图片摘要变化均不通过。该命令不能代替模型判断。若未自动匹配，先核对原图对应关系，使用单页 `schematic.png` 或含 `-页名_` 的多页 PNG 副本，在单独目录执行 `easyboard ebx visual ebx-plan.json 图片目录 ebx-visual.json` 生成新记录。旧记录不可复用。
 
 ## 仿真与外部激励
@@ -74,6 +76,8 @@ easyboard sim spec.json --parts runs/example/steps/04_resolve_parts.json --symbo
 
 ## 铜层和自主布线
 
+按实际板和网络决定通道、端点与先后顺序。快照中 `regions` 和 `otherCopper` 可能只有对象 ID，需另读原生几何和实际有效 DRC 规则。无法确定影响范围时只做离线评估。禁止直接用板厂工艺极限替代项目规则。
+
 写入范围为本地工程内指定板的新增线、通孔、矩形覆铜，以及重铺、保存。旧铜不主动删除。重铺会影响全板，严格限定不能重铺时只离线规划。按工程实际要求写独立的 `job.json`，不要向上游规格添加它不认识的字段。
 
 ```json
@@ -98,6 +102,13 @@ easyboard sim spec.json --parts runs/example/steps/04_resolve_parts.json --symbo
 }
 ```
 
+支持以下可选工单字段，按问题使用。
+
+- `links[].waypoints` 形如 `[[200,110,1],[350,110,1]]`，指定从起点到终点依次经过的绝对网格点 `[xMil,yMil,物理层号]`。仅用于 `from/to`。位于允许的信号层，按需指定 `L`。EBX 在点之间寻路，反向重试时倒序通过。整条连接失败时撤销该连接的候选线孔。核对转角、回头线与实际回流。
+- `rulesMil` 可填 `tracePad`、`traceTrace`、`viaTrace`、`viaPad`、`viaVia`。每项和工单 `clearance` 取较大值，数值为正数 mil。按项目的线、孔、焊盘分类净距及网络例外设置，必要时取保守值。字段由设计者从当前工程核对录入，不能涵盖全部原生规则，覆铜和最终 DRC 仍需单独验收。
+- `retryBlocked: true` 允许首轮未全通时把受阻连接移到前面再离线规划一次。共享原节点和时间上限，只在剩余连接更少时换用新方案，不改变已保存的铜。顺序有特殊要求时省略。
+- `patch.outsideJob` 列出多端网络中未列入此次连接的焊盘。它可能包含既有实铜或平面已连端点。按全板目标和原生未连清单核实，局部工单完成不等于全板布通。分批操作必须保留总清单、已完成和未处理项，不能拆单绕过验收。
+
 示例假定 2000 × 1500 mil 矩形板和示例位号。用本项目实际坐标、源端和负载替换。尺寸全部为 mil，取编辑器绝对坐标，矩形为左下和右上。示例尺寸不构成制板规则。
 
 - 按实物自顶向下填 `layers`，2/4/6/8 层，外层 TOP、BOTTOM，内层 GND、PWR 或 SIGNAL。L 从 1 起，与编辑器层 ID 区分。用户明确要求电源平面时，指定真实电源网和馈电点。专用平面须列出 `planes`，省略 rect 表示板框内缩 edge。不同分区留足间距，避免底层关键线跨分割。压合参数按下文单独核对。已有错误覆铜必须先在授权范围内单独处理。
@@ -106,15 +117,17 @@ easyboard sim spec.json --parts runs/example/steps/04_resolve_parts.json --symbo
 
 ```sh
 python ebx.py snapshot "path/to/demo.eprj3" Board1 before.json
-python ebx.py route before.json job.json patch.json
-python ebx.py apply "path/to/demo.eprj3" Board1 before.json job.json patch.json archive-01 --write
-python ebx.py stack archive-01/saved.json job.json
-python ebx.py verify archive-01/saved.json job.json patch.json
+python ebx.py route before.json job.json patch.json --spec spec.json
+python ebx.py apply "path/to/demo.eprj3" Board1 before.json job.json patch.json archive-01 --spec spec.json --review-dir runs/example --write
+python ebx.py stack archive-01/saved.json job.json --spec spec.json
+python ebx.py verify archive-01/saved.json job.json patch.json --spec spec.json
 ```
 
 `snapshot` 打开本地工程读取原生快照。若客户端可能迁移工程且必须保留原件，先用同版副本。仅咨询或只读审查不进入写入步骤。
 
 `route` 离线输出新增图元、已完成和剩余连接。整单共享 `nodes` 节点上限与 `seconds` 时限，按工单顺序按需使用。点对点受阻且还有预算时反向重试，重试不重置计数或时限，记录 `diagnostics` 内的障碍命中统计，继续列出其余未完成项。同网同层同宽共线段扣除重复区间。超时或存在剩余连接时禁止写入。先核对出口、障碍、顺序和层用途，再调整同一工单，禁止降低工艺间距碰运气。检查 patch、现有铜和预审意见后才可写入，离线成功仅代表所列任务找到了候选路径。
+
+**写入范围。** 整板设计按上例替换 `runs/example`，提供本次构建生成 `ebx-plan.json` 和已复核 `ebx-visual.json` 的目录。`apply` 重新检查规格中的原理图字段、工程与原理图 UUID、PNG 摘要及逐页记录。记录只能证明文件和填写状态，不能证明模型真的看过图。修改原理图后重导并复核。若曾改过原生工程仍需自行核对网表、版本和实图。仅改既有 PCB 且本次没有原理图变更时，将 `--review-dir runs/example` 替换为 `--pcb-only`，不宣称验收原理图。没有规格的仅 PCB 任务可省略 `--spec`，需直接提供工单叠层约束。旧快照先重取。
 
 `apply` 只适用于独立工程目录和空闲会话，归档用工程外的新目录。先备份目录，再比对板、焊盘、铜线、过孔等快照与重新计算的计划，写入后保存并重新打开，检查层、线、孔和 DRC。写入非事务操作，失败可能已经保存，保留归档、先回读，禁止盲重试。已有同层同网覆铜不自动改形。stack 核对层角色及实际填铜网络，verify 还检查新增线宽、位置、通孔类型、钻径、外径、孔环及已整理的位号。二者不证明平面覆盖、无孤岛或通孔可靠连接。另查 inspect.json、实际铺铜轮廓、未连、参考面、孔径与回流。自定义平面不得套用上游双地的验收或发版假设。按实际需要补查底面丝印、缝合、导出及独立复审。
 

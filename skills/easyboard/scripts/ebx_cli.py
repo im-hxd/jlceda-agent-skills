@@ -13,7 +13,7 @@ import ebx
 NEXT = (
     "先核对实际图页与摆位，再用 easyboard ebx snapshot PROJECT BOARD before.json，"
     "按实际物理层和网络编写 job.json，运行 easyboard route before.json job.json patch.json。"
-    "复核后才可用 easyboard ebx apply ... --write。"
+    "整板写入前复核全部 PNG，使用 easyboard ebx apply ... --spec spec.json --review-dir 本次运行目录 --write。"
 )
 HANDLERS = ("cmd_build", "cmd_plan_pages", "cmd_plan", "cmd_reroute")
 
@@ -38,7 +38,9 @@ def compatible(cli):
         for n in main
     ):
         raise RuntimeError("EasyBoard 命令分派已变化，请检查适配器")
-    routes = [n.value for n in nodes(cli.cmd_build) if isinstance(n, ast.keyword) and n.arg == "route"]
+    routes = [
+        n.value for n in nodes(cli.cmd_build) if isinstance(n, ast.keyword) and n.arg == "route"
+    ]
     if not routes or not all(
         isinstance(v, ast.UnaryOp)
         and isinstance(v.op, ast.Not)
@@ -93,7 +95,10 @@ def guarded(cli):
             note("仅布局，禁用上游布线。")
             return original["cmd_build"](a)
         note(f"{stage} 使用增强排版和逐页几何检查，禁用上游布线。")
-        if DesignSpec.load(Path(a.spec), project_name=getattr(a, "project", None)).layout == "manual":
+        if (
+            DesignSpec.load(Path(a.spec), project_name=getattr(a, "project", None)).layout
+            == "manual"
+        ):
             raise ValueError("手工坐标请使用限定范围的原生编辑，禁止自动重排")
         handler = original["cmd_plan_pages" if stage == "plan-pages" else "cmd_build"]
         with ebx.enhanced_planner(a.spec) as calls:
@@ -136,7 +141,9 @@ def dispatch(argv):
         return ebx.run(argv[1:])
     compatible(cli)
     if "-h" in argv or "--help" in argv:
-        note("build 强制关闭上游布线，plan 只做摆位，reroute 不可用。增强命令见 easyboard ebx --help。")
+        note(
+            "build 强制关闭上游布线，plan 只做摆位，reroute 不可用。增强命令见 easyboard ebx --help。"
+        )
     with guarded(cli), ebx.routing_disabled():
         return cli.main(argv)
 

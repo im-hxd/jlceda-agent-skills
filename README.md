@@ -12,6 +12,8 @@
 | [EBX](skills/easyboard/references/ebx.md) | 增强原理图排版、紧凑摆位、物理叠层核验和增量布线。 |
 | [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard) 与嘉立创 EDA 专业版 CLI | 解析器件库、管理原生工程、读写图元并导出网表和图纸。需另行安装。 |
 
+**模型决定方案，EBX 执行和核验。** 六个入口按任务加载参考资料。模型可根据电路选择拓扑、模块顺序、器件位置和布线通道。用户指定的结构与层用途、器件额定值、工程保护、独立评审和保存后的工程回读始终保留。
+
 ## 快速开始
 
 ### 复制给 AI 安装
@@ -68,9 +70,9 @@
 ### 选型与原理图
 
 - **器件选型**　在满足电气和工艺要求的前提下，优先选成熟、通用且便于采购的国产方案。立创库用于核对 C 编号、符号和封装，自购默认按淘宝可检索的完整型号整理。贴片阻容优先英制 **0603**，结合耐压、功耗、降额和有效容量判断适用性。[选型规则](skills/easyboard/references/engineering-rules.md#选型)
-- **图纸默认 A4 横向、单页紧凑分区。** 先排电源入口、保护和转换，再沿信号链安排输入、调理、主控和输出。EBX 尝试区内换行、电容转向和空位回填。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
+- **图纸默认 A4 横向、单页紧凑分区。** 按电源和信号关系安排功能区，模块顺序由设计者决定。EBX 尝试区内换行、电容转向、密脚向两边引出和跨页空位回填。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
 
-`schematic.zoneStyle` 只控制外观，分页由 `schematic.layout` 控制。两种风格均保留跨页编号、显式备注和逐页视觉复核。
+`schematic.layout` 默认采用 `zones`。明确要求最多几页时可设 `schematic.maxPages`，超限即报错。`zoneFill` 显示各页分区外框占可用面积的比例，便于发现稀疏页。`schematic.zoneStyle` 只控制外观。两种风格均保留跨页编号、显式备注和逐页视觉复核。
 
 | `zoneStyle` | 分区效果 |
 | --- | --- |
@@ -140,15 +142,25 @@ easyboard ebx snapshot "path/to/demo.eprj3" Board1 before.json
 easyboard route before.json job.json patch.json --spec spec.json
 ```
 
-先查 `errors`、`remaining` 和 `diagnostics`。EBX 按工单顺序优先处理关键网络，使用 45° 转角、反向重试和共线去重，整单共享节点与时间预算。存在未完成连接时禁止写入。`build --stage route` 和 `reroute` 已拦截，不回退到整板自动布线。
+按项目实际 DRC 设置间距，禁区仅有对象 ID 时另取边界。EBX 支持以下[工单参数](skills/easyboard/references/ebx.md#铜层和自主布线)。
+
+| 需要解决的问题 | 处理方法 |
+| --- | --- |
+| 密脚或连接器出口受阻 | 在点对点连接中指定 `waypoints`，引导路径经过给定坐标和物理层。 |
+| 工程对线、过孔、焊盘的净距要求不同 | 从实际规则填写 `rulesMil`。分类间距和基础间距取较大值，不能用板厂最小值替代工程规则。 |
+| 先布的网络占满通道 | 允许改变顺序时设 `retryBlocked: true`。剩余预算内将受阻连接提前重试一次，仅保留改善的方案。 |
+
+先查 `errors`、`remaining` 和 `diagnostics`。`outsideJob` 列出未纳入本轮任务的多端网焊盘，需与全板未连及实际铜层对照。整单共享节点与时间预算。存在未完成连接时禁止写入。`build --stage route` 和 `reroute` 已拦截，不回退到整板自动布线。
 
 <details>
 <summary>已完成方案复审并获准写入后，展开查看写入和验收命令</summary>
 
-`apply` 先备份独立工程目录，再比对实时快照、工单与重算计划。写入为增量操作，重铺可能影响全板。若禁止重铺，只做离线规划。
+**旧版命令需要调整。** 整板写入需指定 `--spec` 和 `--review-dir`，把 `runs/example` 换成本次图页验收目录。仅改已有 PCB、未动原理图时，用 `--pcb-only` 替代 `--review-dir runs/example`。更新后请重新取快照。
+
+`apply` 先核对写入范围，整板任务还会复查图页、规格和工程标识。随后备份独立工程目录，再比对实时快照、工单与重算计划。写入为增量操作，重铺可能影响全板。若禁止重铺，只做离线规划。
 
 ```sh
-easyboard ebx apply "path/to/demo.eprj3" Board1 before.json job.json patch.json archive-01 --spec spec.json --write
+easyboard ebx apply "path/to/demo.eprj3" Board1 before.json job.json patch.json archive-01 --spec spec.json --review-dir runs/example --write
 easyboard ebx stack archive-01/saved.json job.json --spec spec.json
 easyboard ebx verify archive-01/saved.json job.json patch.json --spec spec.json
 ```
@@ -179,14 +191,14 @@ easyboard ebx verify archive-01/saved.json job.json patch.json --spec spec.json
 <details>
 <summary>原理图视觉复核与只读网表审查</summary>
 
-在构建运行目录中，按 `ebx-visual.json` 打开每页 PNG。先看图框与阅读顺序，再放大检查标题、备注、位号、密脚和网络标签。逐页填写 `notes`，确认可读才设 `ok=true`。图像变更后重新复核。
+在构建运行目录中，按 `ebx-visual.json` 打开每页 PNG。先看图框与阅读顺序，再放大检查标题、备注、位号、密脚和网络标签。在每页 `notes` 记录该页的具体观察。多页图在首条 `pagination` 说明合并评估和保留分页的原因。确认可读才设 `ok=true`。图像变更后重新复核。
 
 ```sh
 easyboard ebx text "path/to/demo.eprj3" text.json
 easyboard ebx audit ebx-plan.json --visual ebx-visual.json
 ```
 
-`text` 按原生文字锚点估算碰撞，`audit` 核对页覆盖、记录与图片摘要。实际可读性由模型看图确认。
+`text` 按原生文字锚点估算碰撞，`audit` 核对页覆盖、记录与图片摘要。程序无法证明模型看过图片，也无法约束另写脚本直接操作编辑器。缺视觉能力时标明待核，不得代填。
 
 只审 `.enet` 时，从已安装的 `skills/` 上一级目录运行以下命令。将输出放在工程目录外。
 
@@ -290,7 +302,7 @@ if ($LASTEXITCODE -eq 0) {
 
 ### 开发与回归测试
 
-在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
+在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
 
 ## 致谢与许可
 

@@ -42,7 +42,8 @@
 | `pcb.placement.<位号>` | `edge` 为任意器件指定板边（`left` / `right` / `top` / `bottom`）。`near` 为主芯片去耦电容指定目标引脚，如 `U1.24`。精确机械位置用 `atMm` 和 `rotation`。坐标以固定板框左下角为原点，单位 mm，旋转角度单位为度。 [放置顺序与复核](layout-rules.md#放置顺序与复核) |
 | `pcb.routing` | 不填风格和引擎参数。实际走线约束写入独立工单，受控差分按专项规划和实铜复核。 |
 | `pcb.power` | `pour`：auto（默认）/ off；`ambientC`（默认 25，装外壳可写 40）；`tjLimitC`（默认 100） |
-| `schematic.layout` | 新建明确写 `zones`，按 `blocks` 信号流顺序从左到右、从上到下分区。禁止默认一块一页。局改保留原布局。 |
+| `schematic.layout` | 新建明确写 `zones`，按电路关系自定 `blocks` 分区及阅读顺序。禁止默认一块一页。局改保留原布局。 |
+| `schematic.maxPages` | 可选正整数。仅在页数有明确上限时填写，EBX 试排超限则报错。 |
 | `schematic.sheetSize` | 明确写 `A4`，先优化分组和换行，确实放不下再按功能拆页。仅用户或固定模板指定时改变纸型，保存后回读图框。 |
 
 引脚号写封装引脚号（如 LQFP48 的 1–48，Type-C 的 A4B9）；两脚器件写 `1`、`2`，LED 以 `easyboard pins` 为准
