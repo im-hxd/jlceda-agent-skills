@@ -9,7 +9,7 @@
 | 组件 | 职责 |
 | --- | --- |
 | [6 个中文 Skill](skills/) | 根据任务选择设计阶段，执行工程约束，安排独立复审。 |
-| [EBX](skills/easyboard/references/ebx.md) | 增强原理图排版、紧凑摆位、物理叠层核验和增量布线。 |
+| [EBX](skills/easyboard/references/ebx.md) | 预排原理图分区，核对原生网表与 DRC，执行紧凑摆位、物理叠层核验和增量布线。 |
 | [EasyBoard](https://github.com/gjjjjjjjjjy/easyboard) 与嘉立创 EDA 专业版 CLI | 解析器件库、管理原生工程、读写图元并导出网表和图纸。需另行安装。 |
 
 **模型决定方案，EBX 执行和核验。** 六个入口按任务加载参考资料。模型可根据电路选择拓扑、模块顺序、器件位置和布线通道。用户指定的结构与层用途、器件额定值、工程保护、独立评审和保存后的工程回读始终保留。
@@ -34,7 +34,9 @@
 4. 在客户端实际使用的终端执行该脚本的 status 和 easyboard ebx doctor。
    核实六个 Skill、启动器、EBX 脚本、Python 和上游模块路径，说明重载及恢复方法。
    不要用新建或修改工程验证安装。
-5. 检查可选的 ngspice。已有则复用，缺少时让我选择安装或跳过。
+5. 用 doctor 列出的 EasyBoard Python 检查能否导入 PIL。缺少时说明如何在该环境安装 Pillow，
+   并提示跳过后无法生成分区预览 PNG 和多页总览。
+6. 检查可选的 ngspice。已有则复用，缺少时让我选择安装或跳过。
    选择安装后用官方发行包或系统包管理器安装，并用临时电路验证。
 
 若无法操作本机或客户端不支持 Skill 安装，请给出手动安装或读取方法。单列未验证项。
@@ -51,6 +53,16 @@
 ```
 
 修改已有板时，说明**目标工程、允许修改的位号或网络、必须保留的对象**。同名工程或多板并存时补充路径和板名。例如「只调整 U3 的反馈回路，保留板框、器件位置和其余手工走线」。只想查问题时，明确写「只读审查」。
+
+### 原理图常用命令
+
+| 任务 | 命令 | 看什么 |
+| --- | --- | --- |
+| [写图前比较分区](#选型与原理图) | `easyboard ebx preview spec.json draft-01` | 图页数量、分区顺序和留白 |
+| [只读核验已有工程](#原理图电气核验) | `easyboard ebx check spec.json check-01` | 实际网表与规格的差异、原理图 DRC 明细 |
+| [核对逐页看图记录](#原理图图面复核) | `easyboard ebx audit ebx-plan.json --visual ebx-visual.json` | 本次原生导出是否覆盖全部图页，记录是否对应同版图片 |
+
+前两条命令在工程外运行，每次使用新的输出目录。第三条在本次构建的运行目录中执行，先由主模型看完原图并填写复核记录。
 
 ## 工程与后台运行
 
@@ -93,7 +105,7 @@ easyboard ebx target spec.json  # 可选，核对已有工程、板名及 UUID�
 - **器件选型**　在满足电气和工艺要求的前提下，优先选成熟、通用且便于采购的国产方案。立创库用于核对 C 编号、符号和封装，自购默认按淘宝可检索的完整型号整理。贴片阻容优先英制 **0603**，结合耐压、功耗、降额和有效容量判断适用性。[选型规则](skills/easyboard/references/engineering-rules.md#选型)
 - **图纸默认 A4 横向、单页紧凑分区。** 按电源和信号关系安排功能区，模块顺序由设计者决定。EBX 在大器件旁排列小支路，试排电容朝向、密脚引出、重复模块对齐和跨页空位回填。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
 
-**写入前先看分区。** 新图或整页重排可在工程外运行以下命令。第一条通过嘉立创 CLI 读取[符号几何](https://prodocs.lceda.cn/cn/api/reference/pro-api.lib_symbol.html)，不写工程。调整功能块后，第二条复用同版几何离线比较。
+**写入前先看分区。** 新图或整页重排可在工程外运行以下命令。第一条通过嘉立创 CLI 读取[符号几何](https://prodocs.lceda.cn/cn/api/reference/pro-api.lib_symbol.html)，不写工程。只调整 `blocks` 时，将修改后的规格另存为 `revised.json`，再用第二条命令离线比较。新增或替换器件后，重新读取对应的符号几何。
 
 ```sh
 easyboard ebx preview spec.json draft-01
@@ -102,7 +114,7 @@ easyboard ebx preview revised.json draft-02 --symbols draft-01/symbol_geometry.j
 
 打开 `map-*.png` 检查模块排列，多页可先看 `overview-*.png`。如有过多空页、重复电路错行或频繁跨页，调整 `blocks` 后再排。`draft.json` 保存候选坐标。预排图用方框表示符号占位，缺 Pillow 时仅生成 JSON。最终文字和接线需由主模型逐页查看构建后导出的嘉立创原图。
 
-`schematic.layout` 默认采用 `zones`。`pages` 会强制每个功能块独占一页。遇到这种规格，预排还会尝试合页，可行时在 `zones/` 输出候选，保留输入文件。明确要求最多几页时可设 `schematic.maxPages`，超限即报错。`zoneFill` 显示各页分区外框占可用面积的比例，便于发现稀疏页。`schematic.zoneStyle` 只控制外观。两种风格均保留跨页编号、显式备注和逐页视觉复核。
+`schematic.layout` 默认采用 `zones`。`pages` 会强制每个功能块独占一页。遇到这种规格，预排还会尝试合页，可行时将候选写入 `draft-01/zones/`，保留输入文件。采用合页方案时，将待绘规格中的 `schematic.layout` 改为 `zones` 后再预排。明确要求最多几页时可设 `schematic.maxPages`，超限即报错。`zoneFill` 显示各页分区外框占可用面积的比例，便于发现稀疏页。`schematic.zoneStyle` 只控制外观。两种风格均保留跨页编号、显式备注和逐页视觉复核。
 
 | `zoneStyle` | 分区效果 |
 | --- | --- |
@@ -231,20 +243,29 @@ easyboard ebx check spec.json check-01
 easyboard ebx check spec.json check-02 --plan runs/example/ebx-plan.json
 ```
 
-查看新目录里的 `netlist.enet` 和 `ebx-electrical.json`。先看 `blockers`，再看 `drc.status` 与 `details`。引脚漏接、网络合并或拆分、同脚号连接状态冲突、料号不符、原理图 DRC 错误或结果不明都会阻止后续 PCB 操作。只有警告时允许继续，交付前须逐项核实。`netlist.connectivityOnly` 列出只核连通性、未核网名的网络。
+查看新目录里的 `netlist.enet` 和 `ebx-electrical.json`。先看 `blockers`，引脚漏接、网络合并或拆分、同脚号连接状态冲突、料号不符等问题会阻止后续 PCB 操作。`netlist.connectivityOnly` 列出只核连通性、未核网名的网络。
+
+再看 `drc.status` 和 `details`。即使 DRC 通过，也要单独确认网表与规格一致。
+
+| `drc.status` | 含义与处理 |
+| --- | --- |
+| `clear` | 本轮原理图 DRC 无错误或警告。 |
+| `review` | 有警告，允许继续，交付前逐项核实。 |
+| `blocked` | 有错误，先修复再复查。 |
+| `unknown` | 明细缺失或无法识别，恢复有效检查后再继续。 |
 
 独立检查只覆盖原理图和规格。整板 `apply` 还要检查 PCB 的位号、料号、焊盘编号和实际接网。仅改既有 PCB 的 `--pcb-only` 不验收原理图，不能用于绕过整板检查。电路功能和选型合理性仍由独立评审确认。
 
 ### 原理图图面复核
 
-在构建运行目录中，按 `ebx-visual.json` 打开每页 PNG。先看图框与阅读顺序，再放大检查标题、备注、位号、密脚和网络标签。在每页 `notes` 记录该页的具体观察。多页图在首条 `pagination` 说明合并评估和保留分页的原因。确认可读才设 `ok=true`。图像变更后重新复核。
+在构建运行目录中，多页可先看 `overview-*.png`，再按 `ebx-visual.json` 逐页打开原生 PNG。先看图框与阅读顺序，再放大检查标题、备注、位号、密脚和网络标签。在每页 `notes` 记录该页的具体观察。多页图在首条 `pagination` 说明合并评估和保留分页的原因。确认可读才设 `ok=true`。图像变更后重新复核。
 
 ```sh
 easyboard ebx text "path/to/demo.eprj3" text.json
 easyboard ebx audit ebx-plan.json --visual ebx-visual.json
 ```
 
-`text` 按原生文字锚点估算碰撞，`audit` 核对页覆盖、记录与图片摘要。程序无法证明模型看过图片，也无法约束另写脚本直接操作编辑器。缺视觉能力时标明待核，不得代填。
+`text` 按原生文字锚点估算碰撞，`audit --visual` 要求计划包含原理图 UUID，并核对图页覆盖、记录与本轮导出图片摘要。离线 `draft.json`、预排图和多页总览均不能用于最终验收。程序无法证明模型看过图片，也无法约束另写脚本直接操作编辑器。缺视觉能力时标明待核，不得代填。
 
 ### 原生图像复核
 
@@ -278,6 +299,7 @@ node skills/easyeda-schematic-review/scripts/review.mjs run --source file --netl
 | 使用范围 | 环境要求 |
 | --- | --- |
 | 设计与绘图 | Python 3.10+、[上游 EasyBoard](https://github.com/gjjjjjjjjjy/easyboard#快速上手)、带 CLI 的嘉立创 EDA 专业版。Windows 生成启动器建议使用带 pip 的 Python。 |
+| 分区预览图与多页总览 | 在 `easyboard ebx doctor` 显示的 Python 环境中安装 Pillow。缺少时仍可生成预排 JSON 和导出嘉立创原生图页。 |
 | 离线网表审查 | Node.js 18+ 和嘉立创格式的 `.enet` 文件。 |
 | 直流工作点仿真 | 可选安装 ngspice。缺少时仍可绘图。 |
 
