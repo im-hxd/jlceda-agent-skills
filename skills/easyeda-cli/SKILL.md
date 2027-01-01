@@ -8,6 +8,8 @@ description: >-
 
 # 嘉立创 EDA 专业版 CLI
 
+优先经 [EBX 识别工程并后台连接](../easyboard/references/session.md)。独立 CLI 需连接先用 `easyboard ebx ready`。看图走[原生导出](../easyboard/references/ebx.md#原生图像与会话)，不置顶、不截桌面。
+
 只执行请求涉及的操作。诊断、查询与导出保持只读。设计写入遵守[共用规则](../easyboard/references/engineering-rules.md#六个入口共用规则)及独立预审、复审，复用上层同轮检查。局改限定到已确认的对象，整页绘制和增量写铜走 [EBX](../easyboard/references/ebx.md)。不绕过审查、清板或回退自动布线。
 
 - 首次调用前按[检测与会话](references/runtime.md)核对专业版可执行文件、运行模式、版本及目标归属。仅查所需的本机 `--help`、`doc api` 或 `doc format`，不擅自更新工具。

@@ -18,7 +18,8 @@
 | 字段 | 说明 |
 | --- | --- |
 | `project.name` | 工程名，仅字母、数字、中划线；也是工程目录名 |
-| `project.board` | 板子名（在已有工程中新建板子或原位修改时用） |
+| `project.path` | EBX 可选。现有本地 `.eprj3` 的绝对路径或相对规格文件的路径，优先于同名查找。详见[工程识别](session.md#识别工程)。 |
+| `project.board` | 已有工程的板名。唯一板可省略，授权另加板时须指定未使用的名字。 |
 | `board.layers` | 使用已确认的铜层数。层用途逐层写入 [EBX 工单](ebx.md)，按[多层板规则](layout-rules.md#多层板规格-boardlayers468)回读。禁止只填层数就判叠层通过。 |
 | `board.stackup` | 生产采用的板厂叠层名（`easyboard fab 4|6` 列出可选）。USB 2.0 高速差分填写四层 `JLC04161H-7628`、`JLC04161H-3313` 或六层 `JLC06161H-3313`。八层生产截面尚未收录，先与板厂确认。当前八层只填写 `board.layers`，其受控差分待支持。 |
 | `pcb.routing.differentialPairs` | USB 2.0 90 Ω 外层差分对，每项填唯一 `name`、规格里的 `positive`/ `negative` 网络名，可填 `maxSkewMm`（默认 1.0）。每个网络恰有两个端点，两组焊盘要对向、同序。默认优先同层。需要强制换层时用 `startLayer`/`endLayer` 指明 `top` 或 `bottom`，顺序对应 `nets` 中的两个端点。 |

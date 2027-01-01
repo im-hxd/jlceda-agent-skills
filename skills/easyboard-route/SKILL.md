@@ -5,6 +5,8 @@ description: 在嘉立创 EDA 专业版中按已有布局自主规划并绘制�
 
 # PCB 增量布线
 
+绑定[原工程](../easyboard/references/session.md)，在空闲工程后台执行。写铜后看归档中的 [PCB 原生图](../easyboard/references/ebx.md#原生图像与会话)，执行 `audit-images`，保留实铜和 DRC 核验。
+
 执行[共用规则](../easyboard/references/engineering-rules.md#六个入口共用规则)和独立预审、复审。保留原理图、板框、摆位、叠层与既有铜。以真实端点、载流和回流为依据，模型决定网络先后、拓扑、通道与换层。只对确有要求的网络做专项约束。
 
 - 先读[EBX 工单](../easyboard/references/ebx.md#铜层和自主布线)。从 `snapshot` 核对目标板、层序、实铜与障碍。禁区仅有 ID 时另取原生边界。查当前工程有效 DRC，将分类间距写入 `rulesMil`。仅列授权连接，明确平面、间距和保护对象。

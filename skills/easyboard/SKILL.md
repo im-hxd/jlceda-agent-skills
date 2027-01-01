@@ -15,7 +15,7 @@ description: >
 ## 整板交付
 
 - 从使用条件推导电源、接口、负载、结构和关键风险。按[规格](references/spec-format.md)落实真实引脚、额定值和装配要求。初次打样按需查[检查表](references/first-board.md)与[硬件索引](references/hardware/index.md)。
-- 新建用 `easyboard build spec.json --stage board --target new-project --decide agent`，经 [EBX](references/ebx.md) 完成原理图和摆位。已有工程按[流程](references/board-workflow.md#流程)定位原板，局改不重建。主模型逐页看原生 PNG，核对网表、分页与实际布局，完成[视觉验收](references/ebx.md#分区和视觉复核)后再写铜。
+- 默认沿用已有空板，用 `easyboard build spec.json --stage board`，明确新建工程才加 `--target new-project`，经 [EBX](references/ebx.md) 完成原理图和摆位。已有工程按[流程](references/board-workflow.md#流程)定位原板，局改不重建。主模型逐页看原生 PNG，核对网表、分页与实际布局，布局与写铜后按[原生导出](references/ebx.md#原生图像与会话)后台核图，不截桌面。完成[视觉验收](references/ebx.md#分区和视觉复核)后再写铜。
 - 主动继续[布线与实铜验收](../easyboard-route/SKILL.md)。报告工程位置、实际完成范围、关键余量、未连、DRC、待核及样机验证项。未通过时保留最佳可复现方案并指出具体阻塞，不能称可投板。
 
 <!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

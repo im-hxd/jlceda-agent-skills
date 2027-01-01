@@ -4,7 +4,7 @@
 
 用自然语言描述电路需求，在本地完成器件选型、原理图、PCB 布局布线与工程审查。适用于 MCU 控制板、传感器板、电源和接口小板，也可以只修改已有工程中的一个回路。
 
-[快速开始](#快速开始) · [六个 Skill](#六个-skill) · [设计规则](#设计规则) · [布线与写入](#布线与写入) · [工程验收](#工程验收) · [安装与维护](#安装与维护) · [致谢](#致谢与许可)
+[快速开始](#快速开始) · [工程与后台运行](#工程与后台运行) · [六个 Skill](#六个-skill) · [设计规则](#设计规则) · [布线与写入](#布线与写入) · [工程验收](#工程验收) · [安装与维护](#安装与维护) · [致谢](#致谢与许可)
 
 | 组件 | 职责 |
 | --- | --- |
@@ -50,7 +50,28 @@
 先给出器件选型和接口定义，再画 A4 原理图。完成后逐页看图，核对网表，列出仍需实测的项目。本次停在原理图。
 ```
 
-修改已有板时，提供 **工程路径、板名、允许修改的位号或网络、必须保留的对象**。例如「只调整 U3 的反馈回路，保留板框、器件位置和其余手工走线」。只想查问题时，明确写「只读审查」。
+修改已有板时，说明**目标工程、允许修改的位号或网络、必须保留的对象**。同名工程或多板并存时补充路径和板名。例如「只调整 U3 的反馈回路，保留板框、器件位置和其余手工走线」。只想查问题时，明确写「只读审查」。
+
+## 工程与后台运行
+
+**已有空工程可以直接沿用，无需提前打开嘉立创。** 以下行为适用于已经接管的 `easyboard` 入口与本地专业版工程。模型按任务调用，用户无需每次附带命令。
+
+| 工作现场 | EBX 的处理 |
+| --- | --- |
+| 已在嘉立创创建工程和空板 | 按工程名定位，核对原理图和 PCB 的 UUID。省略 `--target` 时仅使用相应阶段为空的已有板。整板任务分两步完成原理图和布局，保留各自的记录。 |
+| 同名工程、多个板或上次任务中断 | 用 `project.path` 指定现有 `.eprj3`，用 `project.board` 指定板。只在目标唯一且与绑定一致时继续。无法确定就停止，保留现场。 |
+| 已有手工设计 | 局改只处理授权对象。明确允许整阶段改版才用 `--target modify`。清板重排另需 `--relayout` 授权。 |
+| 确认要新建 | 新工程用 `--target new-project`，首次省略板名。已有工程内另加板用 `--stage board --target new-board`，指定空闲板名。找不到工程不会触发新建。 |
+
+`build` 自动查找活动会话、规格目录、工作目录、运行记录和客户端默认工程目录中的同名目标。显式路径优先，支持相对规格文件的路径。上游构建要求 `工程名/工程名.eprj3` 目录结构。绑定保存在 `runs/.ebx-targets/`，续跑沿用相同的规格路径和 `--runs`。详见[目标与权限](skills/easyboard/references/session.md)。
+
+```sh
+easyboard ebx doctor            # 离线检查入口，不启动编辑器
+easyboard ebx ready             # 可选，单独检查连接并按需启动
+easyboard ebx target spec.json  # 可选，核对已有工程、板名及 UUID，不绘图
+```
+
+在线操作先检查连接。客户端未运行时尝试后台启动一次，等待约 90 秒。新开的工作会话默认隐藏，结束只关闭自己创建的临时会话。已打开的同路径用户会话可用于构建或导图，可能切换编辑器内部标签和缩放。独占快照、写铜和恢复要求目标工程空闲。登录、更新和系统权限仍可能弹窗。EBX 不会自动重启、切换全局模式或抢占其他任务的会话。
 
 ## 六个 Skill
 
@@ -200,6 +221,21 @@ easyboard ebx audit ebx-plan.json --visual ebx-visual.json
 
 `text` 按原生文字锚点估算碰撞，`audit` 核对页覆盖、记录与图片摘要。程序无法证明模型看过图片，也无法约束另写脚本直接操作编辑器。缺视觉能力时标明待核，不得代填。
 
+### 原生图像复核
+
+原理图通过 [getPngFile](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_manufacturedata.getpngfile.html) 请求 4096 像素宽的 PNG，多页自动解包。布局完成和 `apply` 保存回读后，EBX 按[嘉立创 CLI 导图接口](https://prodocs.lceda.cn/cn/api/guide/cli.html)缩放到全图并读取目标 PCB 渲染区域，保存为 `pcb-native.png`。无需置顶窗口或截取桌面。渲染图只反映可见内容，内层、网络连通性和 DRC 另行核对。
+
+主模型逐张打开原图。布局和写入目录中，在 `ebx-pcb-visual.json` 写入具体观察，合格后将对应条目的 `ok` 设为 `true`。只需重新取图时，可以把已有板的原理图和 PCB 导出到工程外的新目录，再填写两份视觉记录。
+
+```sh
+easyboard ebx audit-images archive-01
+easyboard ebx export "path/to/demo.eprj3" Board1 views-01
+# 实际看图并填写 views-01 中的 ebx-sch-visual.json 和 ebx-pcb-visual.json
+easyboard ebx audit-images views-01
+```
+
+`audit-images` 核对文档 UUID、图片摘要和逐图记录。补导不能替代构建时的原理图 `audit`。图像缺失、模糊、宿主无视觉能力时，检查保持待核。导出失败先核对已保存内容，禁止为补图重复写入。
+
 只审 `.enet` 时，从已安装的 `skills/` 上一级目录运行以下命令。将输出放在工程目录外。
 
 ```sh
@@ -302,7 +338,7 @@ if ($LASTEXITCODE -eq 0) {
 
 ### 开发与回归测试
 
-在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
+在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[工程绑定、后台连接与原生导图](tests/test_runtime.py)、[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
 
 ## 致谢与许可
 

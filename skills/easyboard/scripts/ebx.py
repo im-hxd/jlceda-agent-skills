@@ -134,7 +134,10 @@ def build(argv):
         raise ValueError(
             "仅支持显式 --stage board 或 schematic 的自动排版。局改、布局和布线另走专用入口"
         )
-    with routing_disabled(), enhanced_planner(argv[0]) as calls:
+    from easyboard import cli
+    from ebxlib import projects
+
+    with routing_disabled(), enhanced_planner(argv[0]) as calls, projects.targets(cli):
         result = main(["build", *argv, "--no-route"])
         if not result and not calls and not any(x in ("--help", "-h") for x in argv):
             raise ValueError("上游未调用增强排版，需核查工程")
@@ -166,6 +169,24 @@ def routing_disabled():
     @wraps(invoke)
     def diagnostic(self, script, *args, **kwargs):
         try:
+            if script == "schematic_check":
+                if args:
+                    args = (dict(args[0], pngWidth=4096), *args[1:])
+                else:
+                    kwargs["args"] = dict(kwargs["args"], pngWidth=4096)
+                data = args[0] if args else kwargs["args"]
+                check = str(Path(__file__).with_name("ebxlib") / "page.js")
+                before = invoke(self, check, dict(pageUuid=data["pageUuid"], activate=True), 120000)
+                result = invoke(self, script, *args, **kwargs)
+                after = invoke(self, check, dict(pageUuid=data["pageUuid"], activate=False), 120000)
+                if (
+                    before != after
+                    or result.get("ready") is not True
+                    or result.get("consistent", {}).get("ok") is not True
+                ):
+                    raise ValueError("原理图导出时图页变化或数据未同步")
+                result["ebxSheet"] = before
+                return result
             return invoke(self, script, *args, **kwargs)
         except Exception as exc:
             if script in ("pcb_import", "pcb_prepare") or any(
@@ -173,8 +194,8 @@ def routing_disabled():
             ):
                 print(
                     f"EBX {script} 未确认完成。禁止重放写入，先核对会话和备份，空闲后用 "
-                    "easyboard ebx recover PROJECT BOARD recovery.json 可见回读。"
-                    "仅确认未写入时用 --show 恢复原步骤。",
+                    "easyboard ebx recover PROJECT BOARD recovery.json 后台回读。"
+                    "仅确认未写入后才可重试。需要可见诊断时显式加 --show。",
                     file=sys.stderr,
                 )
             raise
@@ -316,6 +337,12 @@ def enhanced_planner(spec_path=None):
         if calls and not rendered:
             raise ValueError("未执行 EBX 分区绘制，不能通过图面检查")
         result = export(sess, run_dir, page, name)
+        if calls and "ebxSheet" in result:
+            if result["ebxSheet"] != {
+                "uuid": calls[-1]["schematicUuid"],
+                "count": len(result["imageFiles"]),
+            }:
+                raise ValueError("导出图页数量或关联原理图不符")
         if calls:
             plan = dict(
                 calls[-1],
@@ -376,6 +403,10 @@ def run(argv):
     sub = cli.add_subparsers(dest="cmd", required=True)
     for cmd, args in {
         "doctor": "",
+        "ready": "",
+        "target": "spec",
+        "export": "project board directory",
+        "audit-images": "directory",
         "text": "project output",
         "recover": "project board output",
         "visual": "plan directory output",
@@ -392,6 +423,10 @@ def run(argv):
             p.add_argument(arg)
         if cmd in ("stack", "route", "verify", "apply"):
             p.add_argument("--spec", help="绑定同版 spec.json 中的板厂叠层与铜层数")
+        if cmd == "target":
+            p.add_argument("--runs", default="runs")
+        if cmd == "recover":
+            p.add_argument("--show", action="store_true")
         if cmd == "plan":
             p.add_argument("--parts", help="同版 resolve_parts 步骤，用于分区主器件型号")
         if cmd == "audit":
@@ -419,6 +454,31 @@ def run(argv):
 
         print("增强排版接口可用。未启动编辑器。")
         print("ngspice（可选）", find_ngspice() or "未检测到，将仅做基础直流估算")
+    elif a.cmd == "ready":
+        from ebxlib import editor
+
+        client = editor.connect()
+        print("EDA 已连接", client.executable, client.run(["mode", "query"]))
+    elif a.cmd == "target":
+        from easyboard import cli as upstream_cli
+        from ebxlib import projects, editor
+
+        spec = upstream_cli.DesignSpec.load(a.spec)
+        result = projects.resolve(
+            editor.connect(), Path(a.spec), Path(a.runs), spec, upstream_cli.default_project_root()
+        )
+        print(json.dumps(dict(path=str(result["path"]), **result["expected"]), ensure_ascii=False))
+    elif a.cmd == "export":
+        from ebxlib import views
+
+        with routing_disabled():
+            views.export(Path(a.project).resolve(strict=True), a.board, Path(a.directory).resolve())
+    elif a.cmd == "audit-images":
+        from ebxlib import views
+
+        problems.extend(views.audit(Path(a.directory)))
+        if not problems:
+            print("图片与人工或模型复审记录一致，仍须核对网表、DRC 和独立审查。")
     elif a.cmd == "text":
         from ebxlib.lettering import inspect_saved
 
@@ -433,7 +493,7 @@ def run(argv):
         project = Path(a.project).resolve(strict=True)
         if project.suffix.lower() != ".eprj3":
             raise ValueError("需本地 .eprj3 路径")
-        with native.session(project, a.board, visible=True) as pair:
+        with native.session(project, a.board, visible=a.show) as pair:
             data = native.capture(*pair)
             save(a.output, data)
             print("仅回读，未重放导入。请核对位号、焊盘网络与原备份。器件数", len(data["pads"]))
@@ -515,6 +575,7 @@ def run(argv):
                 job,
                 read(a.patch),
                 Path(a.archive).resolve(),
+                review_pcb=True,
             )
     for q in problems:
         print(q, file=sys.stderr)
@@ -529,6 +590,9 @@ if __name__ == "__main__":
             and args[0]
             in (
                 "doctor",
+                "ready",
+                "target",
+                "export",
                 "plan",
                 "build",
                 "snapshot",

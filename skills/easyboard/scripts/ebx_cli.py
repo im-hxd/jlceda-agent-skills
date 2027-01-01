@@ -144,7 +144,9 @@ def dispatch(argv):
         note(
             "build 强制关闭上游布线，plan 只做摆位，reroute 不可用。增强命令见 easyboard ebx --help。"
         )
-    with guarded(cli), ebx.routing_disabled():
+    from ebxlib import projects, editor
+
+    with guarded(cli), ebx.routing_disabled(), projects.targets(cli), editor.live_commands(cli):
         return cli.main(argv)
 
 

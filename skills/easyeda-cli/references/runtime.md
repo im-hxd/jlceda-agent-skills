@@ -33,8 +33,7 @@ Before acting on a project, probe the local bridge and read the run mode:
 The detector's `--doctor` mode returns a normalized `doctor` object with
 `ok`, `connected`, `endpoint`, `bridgeVersion`, and `raw` at its top level.
 
-- `connected:false` → no editor is running. Ask the user to open the client, or
-  create a session with `open` if the task may open a new window.
+- `connected:false` → use `easyboard ebx ready` for a bounded background connection attempt. Keep sessions headless. Check login, version and permissions if the connection fails. Do not restart, switch mode or force a window to the foreground.
 - `versionMatch:false` → ask the user to restart the editor; if it persists,
   upgrade the client so the CLI and bridge versions agree.
 - A successful `doctor` does **not** mean a project is open. Use `session list`

@@ -27,15 +27,9 @@ def fingerprint(data):
 
 @contextmanager
 def session(path, board, *, visible=False):
-    from easyboard.eda.cli import EdaCli
+    from . import editor
 
-    cli = EdaCli.find()
-    if any(
-        s.get("status") == "alive" and s.get("path") and Path(s["path"]).resolve() == path
-        for s in cli.sessions()
-    ):
-        raise ValueError("工程正在打开，不能并发操作")
-    with cli.session(path=str(path), headless=not visible) as s:
+    with editor.opened(editor.connect(), path, visible=visible) as s:
         meta = s.invoke("open_board_pcb", dict(board=board))
         if not meta["ready"] or meta["board"] != board:
             raise ValueError("目标板未就绪")
@@ -141,7 +135,7 @@ def verify(a, job, plan):
     return errors
 
 
-def apply(path, board, before, job, plan, output):
+def apply(path, board, before, job, plan, output, *, review_pcb=False):
     if (
         plan.get("errors")
         or plan.get("remaining")
@@ -207,4 +201,11 @@ def apply(path, board, before, job, plan, output):
             errors.append("目标或焊盘变化")
         if drc.get("drc", {}).get("errors") != 0:
             errors.append(f"已保存，DRC 未通过或缺失 {drc.get('drc')}")
+        if review_pcb:
+            from . import views
+
+            try:
+                views.capture_pcb(pair[0], meta, output)
+            except Exception as exc:
+                errors.append(f"已写入，原生核图失败，请用 ebx export 补导，禁止重放写入。{exc}")
         return errors

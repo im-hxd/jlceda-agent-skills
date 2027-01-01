@@ -6,7 +6,7 @@
 
 | 目的 | 命令 | 输出 |
 | --- | --- | --- |
-| 环境 / 打不开 | `easyboard doctor`，有 ✗ 时 `easyboard doctor --fix` | 逐项检查客户端、环境、连接、窗口；`--fix` 自动启动客户端、新开窗口 |
+| 环境 / 打不开 | `easyboard ebx doctor`，需要连接才用 `easyboard ebx ready` | 检查入口或按需后台启动，遵守[会话保护](session.md) |
 | 常用器件 | `easyboard common`；`common R 4.7k`、`common C 10u --min-v 16`、`common TVS --min-v 24`、`common --text SS34` | 已核对的通用器件表（1000 个：E24 电阻、电容、二极管、TVS / ESD、MOS、三极管、晶振、磁珠、保险丝、连接器、运放、接口芯片等），阻容优先 0603，同封装基础库在前，8 脚以内显示符号脚序；被动器件先查这里，表里没有再用 `parts` 核对 |
 | 工艺取值 | `easyboard fab [2|4|6|8]` | 嘉立创两层 / 四层 / 六层 / 八层：编辑器 DRC 规则（设计以它为准）、官网加工能力、EasyBoard 取值、默认叠层与介电常数 |
 | 核对料号 | `easyboard parts C8734 C66501 …` | 每个料号一行：型号、封装、基础 / 扩展库 |
@@ -18,7 +18,7 @@
 | 硬件计算 | `easyboard calc list`；`calc buck vin=200 vout=100 iout=10 fsw=100k l=100u rds_hs=20m rds_ls=20m tr=25n tf=15n`；`calc derate mosfet-vds rated=650 stress=480`；`calc ecap-life …`；`calc deadtime …`；`calc i2c-pullup vdd=3.3 cb=100p mode=fast`；`calc adc-source bits=12 ts=10u cadc=5p rain=1k` | 占空比、电感纹波与有效值、损耗、效率、降额、电解寿命、死区下限、I²C 上拉范围、ADC 最大源阻抗；数值一律由程序算，不心算（见「硬件知识」） |
 | 检查规格 | `easyboard lint spec.json [--parts parts.json]` | 错误必须改，建议尽量补；给 `--parts`（`easyboard parts --json C… > parts.json`）时同时核对器件降额 D01–D11：电容耐压、二极管、TVS（含钳位电压对同网络器件）、MOSFET、保险丝、稳压器输入与电流、降压电感饱和电流、电阻最坏功耗（上下拉、总线终端）；查不到应力的列为「跳过」并写明原因 |
 | 仿真电源 | `easyboard sim spec.json` | 电压、稳压器余量 / 功耗、LED 电流等几行结果（装有 ngspice 时随构建运行，见[激励和极性](ebx.md#仿真与外部激励)） |
-| 增强构建，布线另按 [EBX](ebx.md) 执行 | `easyboard build spec.json --stage board --target modify --decide agent`（已有工作板整板改版，其他目标见流程） | 每步一行，最后是十几行摘要（含 `derating` 降额核对一步，不通过只标 ⚠，不阻塞） |
+| 增强构建，布线另按 [EBX](ebx.md) 执行 | `easyboard build spec.json --stage board`（沿用已有空板，其他目标见流程） | 每步一行，最后是十几行摘要（含 `derating` 降额核对一步，不通过只标 ⚠，不阻塞） |
 | 看结果 | `easyboard summary [运行目录] [--board 名]` | 同上摘要；失败时列出关键细节 |
 | 备齐评审证据 | `easyboard review --spec spec.json --read-symbols`；`easyboard review <运行目录> --spec spec.json [--release 目录] [--pins 位号 …]` | 草案检查；或读回的悬空脚、实际引脚网络、同版发版来源和原始文件路径 |
 | 看板子现状 | `easyboard boards --project P`、`easyboard inspect --project P --board B` | 板子列表；走线 / 过孔 / 铺铜 / DRC |
@@ -41,12 +41,10 @@
 1. **先把愿望变成电路要实现的行为。** 保留用户原话，为新增或变化的关键功能明确「工作条件 → 必需路径 → 可观察结果」。列出供电、输入输出、关键工作状态和机械约束。
    按[第一次打样](first-board.md)先查现成资料，再集中询问确实会改变电路、接口或机械尺寸的事项。涉及不能猜的电压、极性、针序和电流时，优先请用户给型号、铭牌或接线照片。
    先核实工具能力。已明确的需求和授权不重复询问。常规参数由 Agent 按工程约束确定，不能满足时说明具体冲突。
-   **同一块板在同一个工程里迭代。** 开工、断线续跑或换 Agent 时先从上次运行报告找出实际工程路径和板名，写回规格的 `project.name`、`project.board`。工程已存在时，用 `easyboard boards --project 工程名` 找到工作板；即使上次构建中途失败，也先核对是否已创建。
-   - **先限定阶段。** `--stage schematic` 仅新工程可用 `--target new-project`。已有工程的原理图、布局单阶段只用 `--target modify`，必须指定已有工程和板名。布局需要已有原理图，布线需要已布局且网络一致的 PCB。`--relayout` 仅适用于授权的整板或布局重排，不能用于原理图或布线阶段。禁止用 `--decide agent` 代替目标和范围授权。
-   - **整板目标。** 新设计且目标工程尚不存在时，用 `--target new-project` 创建一次。已有工作板经授权整阶段重建才用 `--target modify`；仅在允许且需要整板重新排布时加 `--relayout`。用户原有板按其授权修改。
+   **优先沿用已有工程和板。** 按[工程识别](session.md#识别工程)核对原板、运行目录和授权。省略 `--target` 时只允许相应阶段为空的已有板。明确新建才指定 `--target new-project`。整阶段重建需授权后用 `--target modify`。原理图阶段不适用 `--relayout`，布局和整板需要额外清除授权。
    - 整板任务已授权另做候选或变更铜层数时，在原工程内用 `--target new-board` 建一块工作板，记录返回的实际板名；后续尝试均在这块候选板上原位修改。工程占用时等待持有者释放。版本号、试验名和失败次数记入运行记录，不用于创建或克隆原生工程。
    - 多种布局先离线 `easyboard plan` 比较，选好再写入编辑器。交接只传工作工程、板名和运行目录；评审读取同版产物。收尾清理本次创建的临时工作目录；删除工程内失败板须经用户同意，再用 `easyboard boards --delete`。
-   按上述范围显式写 `--target`，常规参数用 `--decide agent`。构建仅到布局。根据实际回路计算工单线宽，修线或处理 DRC 不重新构建。
+   按上述范围确定目标，常规参数用 `--decide agent`。构建仅到布局。根据实际回路计算工单线宽，修线或处理 DRC 不重新构建。
    运行记录默认写到当前目录的 `runs/`，需要放别处时加 `--runs 目录`。
 2. **按功能块确定电路再选器件。** 先用 `circuit show` 判断模板能否覆盖工作条件、接口和动作。模板与自定义方案中的芯片均按[选型规则](engineering-rules.md#选型)用立创库核对料号和封装，优先成熟通用的国产方案。自购优先淘宝，立创库存不作为绘图条件。模板适用时用 `circuit add` 生成，并核对实际网络、处理模板列出的待办。
    自定义电路以选定料号、厂商及封装对应的手册应用图为起点。明确功能块之间的电压、信号方向和回流。

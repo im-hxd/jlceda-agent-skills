@@ -5,7 +5,7 @@
 `--source cli` reviews a local project through the EasyEDA Pro / 嘉立创EDA专业版
 desktop client's built-in CLI (v4.1.70+), with no Bridge and no gateway extension.
 
-1. **Use the supplied path or ask for the absolute path of the local project** (`.eprj3`). Never
+1. **Use the supplied path or a confirmed EBX target for the authorized local project** (`.eprj3`). Never
    guess or scan for it. If they give a project folder, use the `.eprj3` file inside.
 2. For engineering review, run `run --source cli --project <path> --mode standard --full --out <dir>`. The skill opens the project
    in a headless editor session, collects everything through the CLI's `invoke`
@@ -52,7 +52,7 @@ CLI mode (`--source cli`):
 
 - EasyEDA Pro / 嘉立创EDA专业版 desktop client v4.1.70+ (its `--help` header shows
   the version; the installed client is the source of truth for CLI options).
-- A local `.eprj3` project path provided by the user.
+- A confirmed local `.eprj3` path. Use `easyboard ebx ready` before the standalone CLI review when a connection is needed.
 - No Bridge and no gateway extension needed; the skill opens and closes the
   editor session itself. Sessions it creates are always closed
   (`session close --destroy`); never close or abort a user-owned session.

@@ -12,6 +12,18 @@
 
 只读取所需阶段。已有局部修改不整页重排，也不清板。遵守[独立评审](design-review.md)，每轮设计写入前电气预审，保存后按影响范围独立复审。以下文件名按项目替换，输出路径用新名称。
 
+## 原生图像与会话
+
+按[会话规则](session.md)绑定目标，自动后台连接。禁止置顶客户端、用桌面截图、渲染预览或统计结果替代视觉复核。
+
+| 阶段 | 证据与动作 |
+| --- | --- |
+| 原理图构建 | 核对活动图页后由 `sch_ManufactureData.getPngFile` 按 4096 宽度请求 PNG，多页解包。按下文 `audit` 逐页复核。 |
+| 布局和 `apply` 写入后 | 自动对目标 PCB 执行 `zoomToAllPrimitives` 和 `getCurrentRenderedAreaImage`。主模型打开 `pcb-native.png` 检查板边、方向、丝印、拥挤与明显绕线。图片只覆盖当前渲染内容，另查实际层、网络和 DRC。 |
+| 只读补导 | `easyboard ebx export PROJECT.eprj3 BOARD 新目录` 导出同板原理图和 PCB，不重放构建。仅有局部授权时按范围选原生接口。补导记录不替代整板 `apply` 所需的同版构建审查。 |
+
+布局目录、写入归档或补导目录中，逐张查看 `ebx-pcb-images.json` 和补导的 `ebx-sch-images.json` 指向的图片。把具体观察写入对应 `*-visual.json` 的 `notes`，确实合格才设 `ok: true`，运行 `easyboard ebx audit-images 目录`。导出失败先核对保存状态。不能看图、文档不符、缺页或图面不清时保持待核，不能签收。模型负责看图，程序只核对文档、文件与复审记录。保留子 Agent 独立复审。
+
 ## 原理图
 
 1. 先核对 `spec.json`、符号及网表。默认显式写 `"schematic":{"layout":"zones","sheetSize":"A4"}`，`blocks` 按电路关系自定分组和逻辑顺序。已有相同料号的几何时先离线比较分组方案。
@@ -21,10 +33,10 @@ python ebx.py plan spec.json runs/example/steps/07_symbol_geometry.json plan.jso
 python ebx.py audit plan.json
 ```
 
-2. 新建或已获准整阶段重绘时用增强构建，示例为新工程，已有工程按授权改目标。仅画原理图用 `--stage schematic`。只改摆位沿用布局 Skill。保留固定模板、手工坐标或局部修改时改用限定范围的原生操作。
+2. 新建或已获准整阶段重绘时用增强构建，示例沿用已创建的空板，只有明确新建工程才追加 `--target new-project`。仅画原理图用 `--stage schematic`。只改摆位沿用布局 Skill。保留固定模板、手工坐标或局部修改时改用限定范围的原生操作。
 
 ```sh
-python ebx.py build spec.json --stage board --target new-project --decide agent
+python ebx.py build spec.json --stage board
 ```
 
 该命令仅在当前进程增强上游排版、摆位和建模，沿用上游符号、真实直连、写图和网表流程。按连线分组，密脚先预留出口，同侧联合试排、折线避让和有限回溯。试排独立两脚电容方向、区内换行和紧凑留白。按顺序优先放置，分页前限量搜索空间回填和分区组合，保留逻辑顺序与编号。找不到可用位置时分拆过宽分区或调整局部方向，不能缩字硬塞。对有重叠、穿件或缺失几何指标的计划返回非零。整板构建强制追加 `--no-route`，到布局暂停，后续另做布线和交付。上游构建可能在规划前创建工程或图页，失败后先核对实际状态。
@@ -72,7 +84,7 @@ easyboard sim spec.json --parts runs/example/steps/04_resolve_parts.json --symbo
 ## 图面回读与超时恢复
 
 - 保存后执行 `easyboard ebx text PROJECT.eprj3 text.json`，也可传单页 `.esch2`。按保存的属性位置、旋转、对齐、字号与符号实例变换估计位号、型号、引脚名与号、网络标签及备注的文字框。有疑点或缺定位返回非零。检查 `collisions` 和 `pending`，对照导出图核实，不能把估算框当实际字形。模板、镜像及自动定位尤其需要目检。
-- `pcb_prepare`、`pcb_import` 或 `importChanges` 超时，先查原会话、运行日志、未保存状态和备份。个别无头会话可能卡住，不推定具体版本必现。原会话安全结束后用 `easyboard ebx recover PROJECT.eprj3 BOARD recovery.json` 在可见窗口回读，核位号、焊盘、网名及已有铜。已写入则从验证继续，部分写入先对照备份确定差异。只有确认没有生效才给原构建命令加 `--show` 重试，禁止并发或盲目重放。
+- `pcb_prepare`、`pcb_import` 或 `importChanges` 超时，先查原会话、运行日志、未保存状态和备份。个别无头会话可能卡住，不推定具体版本必现。原会话安全结束后用 `easyboard ebx recover PROJECT.eprj3 BOARD recovery.json` 后台回读，必要时显式加 `--show`，核位号、焊盘、网名及已有铜。已写入则从验证继续，部分写入先对照备份确定差异。只有确认没有生效才给原构建命令加 `--show` 重试，禁止并发或盲目重放。
 
 ## 铜层和自主布线
 
