@@ -38,7 +38,7 @@ def emit(folder, source, step, devices, plan, variant=0, history=()):
     """The only generated decisions are pending, including after a rejected round."""
     save(folder / "draft.json", plan)
     save(folder / "draft-parts.json", devices)
-    overview.preview(plan, folder, review=True)
+    overview.preview(plan, folder)
     pages = []
     for i, page in enumerate(plan["pages"], 1):
         image = folder / f"map-{i:02d}.png"
@@ -47,7 +47,6 @@ def emit(folder, source, step, devices, plan, variant=0, history=()):
                 name=page["name"],
                 image=image.name,
                 sha256=hashlib.sha256(image.read_bytes()).hexdigest(),
-                code="",
                 ok=None,
                 notes="",
             )
@@ -60,7 +59,7 @@ def emit(folder, source, step, devices, plan, variant=0, history=()):
     )
     save(folder / REVIEW, record)
     print(
-        f"[EBX] 主模型逐页查看 map-*.png，填写 {folder / REVIEW}。code 填图中 PAGE CODE，notes 写明位号或区名及观察，"
+        f"[EBX] 主模型逐页查看 map-*.png，填写 {folder / REVIEW}。独立子 Agent 另看同版图，notes 写明位号或区名及观察，"
         "多页说明 pagination。不合理填 ok=false 后执行 easyboard ebx precheck SPEC 预排目录 自动重排。"
         "通过后构建须带 --preview 预排目录。",
         file=sys.stderr,
@@ -94,13 +93,10 @@ def validate_pages(folder, record, plan):
     pages = plan["pages"]
     if not isinstance(items, list) or not pages or len(items) != len(pages):
         raise ValueError("预排记录未覆盖全部图页")
-    codes = [str(t.get("code", "")).strip() for t in items if isinstance(t, dict)]
-    if len(codes) != len(pages) or any(not re.fullmatch(r"[1-9][0-9]{4}", s) for s in codes):
-        raise ValueError("预排待复核，主模型须逐页看图并填写图中五位 PAGE CODE 到 code")
     notes = set()
     rejected = False
     for i, (entry, page, render) in enumerate(
-        zip(items, pages, overview.maps(plan, codes), strict=True), 1
+        zip(items, pages, overview.maps(plan), strict=True), 1
     ):
         file = folder / f"map-{i:02d}.png"
         if (
@@ -118,7 +114,7 @@ def validate_pages(folder, record, plan):
                 or img.mode != render.mode
                 or img.tobytes() != render.tobytes()
             ):
-                raise ValueError(f"{file.name} 与当前渲染不一致，请先核对本页 PAGE CODE 和预排版本")
+                raise ValueError(f"{file.name} 与当前渲染不一致，请核对预排版本并重新生成预览")
         note = entry.get("notes")
         if type(entry.get("ok")) is not bool or not concrete(note, page) or note.strip() in notes:
             raise ValueError(
@@ -144,7 +140,7 @@ def score(plan):
     ]
     jumps = sum(abs(a - b) for a, b in zip(sequence, sequence[1:]))
     fill = [p["metrics"]["zoneFill"] for p in pages]
-    return len(pages), jumps, max(fill) - min(fill)
+    return len(pages), jumps, plan["pagination"]["signalPageSplits"], max(fill) - min(fill)
 
 
 def reflow(folder, spec, source, step, devices, plan, history):

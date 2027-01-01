@@ -23,7 +23,7 @@ def symbols(spec, *, devices=None):
         return dict(name="symbol_geometry", ok=True, output=data)
 
 
-def maps(plan, codes=None):
+def maps(plan):
     """Reserve geometry only. No actual circuit representation or native acceptance."""
     from easyboard.design.sch_layout import SHEETS
 
@@ -71,11 +71,6 @@ def maps(plan, codes=None):
             fill="#416078",
             font=font(24),
         )
-        if codes is not None:
-            # Keep the visual check inside the reserved title block, off the actual EDA sheet.
-            draw.text(
-                xy(w - 720, 65), f"PAGE CODE    {codes[i - 1]}", font=font(40), fill="#123d54"
-            )
         for z in page["zones"]:
             x, y, width, height = (z[k] for k in ("x", "y", "width", "height"))
             rect(x, y, width, height, "#fafcfd", "#65819a")
@@ -107,15 +102,8 @@ def maps(plan, codes=None):
         yield img
 
 
-def page_codes(count):
-    from random import SystemRandom
-
-    return [str(n) for n in SystemRandom().sample(range(10000, 100000), count)]
-
-
-def preview(plan, folder, *, review=False):
-    codes = page_codes(len(plan["pages"])) if review else None
-    for i, img in enumerate(maps(plan, codes), 1):
+def preview(plan, folder):
+    for i, img in enumerate(maps(plan), 1):
         img.save(folder / f"map-{i:02d}.png")
     print("[EBX] 仅供分区预览，不计入图面验收", folder, file=sys.stderr)
     contact(sorted(folder.glob("map-*.png")), folder, draft=True)

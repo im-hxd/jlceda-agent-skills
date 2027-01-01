@@ -104,14 +104,14 @@ easyboard ebx target spec.json  # 可选，核对已有工程、板名及 UUID�
 ### 选型与原理图
 
 - **器件选型**　在满足电气和工艺要求的前提下，优先选成熟、通用且便于采购的国产方案。立创库用于核对 C 编号、符号和封装，自购默认按淘宝可检索的完整型号整理。贴片阻容优先英制 **0603**，结合耐压、功耗、降额和有效容量判断适用性。[选型规则](skills/easyboard/references/engineering-rules.md#选型)
-- **图纸默认 A4 横向、单页紧凑分区。** 按电源和信号关系安排功能区，模块顺序由设计者决定。EBX 在大器件旁排列小支路，试排电容朝向、密脚引出、重复模块对齐和跨页空位回填。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
+- **图纸默认 A4 横向、单页紧凑分区。** 按电源和信号关系安排功能区，模块顺序由设计者决定。EBX 让高分区与相邻小分区对齐，均分重复支路间的留白。多页时比较连续功能分组，优先减少页数，再平衡各页内容并尽量减少跨页信号。仍拥挤时按功能拆成多张 A4，保留字号和必要标注。[排版规范](skills/easyboard/references/layout-rules.md#原理图排版六项规范)
 
 #### 预排视觉复核
 
-**升级提示**　原理图和整板构建现在必须传入 `--preview 已复核目录`，包括默认的 `easyboard build`。旧预排目录缺少复核表时需重新预排。仅做 PCB 布局、离线规划或只读检查不受影响。
+**升级提示**　原理图和整板构建现在必须传入 `--preview 已复核目录`，包括默认的 `easyboard build`。升级后请用当前版本重新生成预排图和复核表。仅做 PCB 布局、离线规划或只读检查不受影响。
 
 1. **先预排。** 在工程外执行 `easyboard ebx preview spec.json draft-01`，通过嘉立创 CLI 读取[符号几何](https://prodocs.lceda.cn/cn/api/reference/pro-api.lib_symbol.html)。预排不写工程。
-2. **模型看图。** 主模型逐页打开 `map-*.png`，看阅读顺序、分区留白、重复通道和合页机会。在 `draft-review.json` 每页填写图中五位 `code`、包含本页位号或区名的具体观察 `notes`，以及布尔值 `ok`。多页通过时还要在顶层 `pagination` 说明分页理由。模型自行完成，用户无需抄码。
+2. **模型看图。** 主模型和独立审查子 Agent 分别查看同一版 `map-*.png`，核对阅读顺序、分区留白、重复通道和合页机会。主模型汇总意见，在 `draft-review.json` 逐页填写 `notes`（本页位号或区名、观察及处理）和 `ok`（布尔值）。多页通过时在顶层 `pagination` 说明分页理由。
 3. **不合理就退回。** 对应页填 `ok=false`，完成各页记录后执行 `easyboard ebx precheck spec.json draft-01`。退回时命令返回非零，在 `reflow/` 尝试生成不同的排列。新图仍须复核。若功能分组本身有问题或候选耗尽，模型调整 `blocks`，用 `easyboard ebx preview spec.json draft-02 --symbols draft-01/symbol_geometry.json` 重新预排。更换器件时重新读取符号。
 4. **通过后写入。** 构建会自动核对记录、图像、规格与实际排版。以下命令适用于已授权绘制的空板，目录换成实际通过的那一轮。整板任务将 `schematic` 换为 `board`。
 
@@ -119,7 +119,7 @@ easyboard ebx target spec.json  # 可选，核对已有工程、板名及 UUID�
 easyboard build spec.json --stage schematic --preview draft-01
 ```
 
-五位短码只出现在预排图上。程序能检查图片和记录是否匹配，无法判断模型是否认真读图。预排图只表示符号占位，最终文字、标签和接线仍须[逐页核对原生导出图](#原理图图面复核)。[预排复核细节](skills/easyboard/references/ebx.md#预排复核)
+EBX 重算排版并核对预排图像素、逐页记录和当前规格。独立审查由宿主派遣，程序无法证明模型实际看图或独立审查已发生。预排图只表示符号占位，最终文字、标签和接线仍须[逐页核对原生导出图](#原理图图面复核)。[预排复核细节](skills/easyboard/references/ebx.md#预排复核)
 
 #### 分区与标题
 
@@ -233,7 +233,7 @@ easyboard ebx verify archive-01/saved.json job.json patch.json --spec spec.json
 
 | 检查时点 | 谁来核查 | 交付证据 |
 | --- | --- | --- |
-| 每轮设计写入前 | 独立电气子 Agent | 规格或原生网表、符号引脚、修改范围和风险 |
+| 每轮设计写入前 | 独立电气子 Agent | 规格或原生网表、符号引脚、修改范围和风险。涉及整页绘图时另看同版分区预览。 |
 | 保存并回读后 | 电气、验证子 Agent 分别复审，涉及 PCB 时增加 PCB 角色 | 同版实际图页、网表、布局或实铜、DRC 和缺陷处理结果 |
 | 出图后 | 当前主模型逐页看图 | 原生 PNG、逐页观察记录、未核实项 |
 

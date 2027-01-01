@@ -147,3 +147,61 @@ class Preflight(unittest.TestCase):
             self.assertEqual([q[1]["heading"] for q in result], ["Test (1/2)", "Test (2/2)"])
             with self.assertRaises(ValueError):
                 sheets.section_options(*args, "pages")
+
+
+class BalancedPages(unittest.TestCase):
+    def test_uniform_blocks_do_not_leave_one_on_final_page(self):
+        from collections import Counter
+
+        for count, expected in ((9, [3, 3, 3]), (13, [3, 3, 3, 4])):
+            choices = [[(510, 275, [])]] * count
+            layout = sheets.arrange(choices, 1120, 590, False)
+            self.assertEqual(sorted(Counter(q[0] for q in layout).values()), expected)
+            self.assertEqual(layout, sorted(layout, key=lambda q: (q[0], q[2], q[1])))
+            sheets.pagination.verify(layout, count, 1120, 590)
+
+    def test_page_break_follows_signal_group(self):
+        choices = [[(510, 275, [])]] * 5
+        for j in (1, 2):
+            signals = [{"SENSE"} if i in (j, j + 1) else set() for i in range(5)]
+            layout = sheets.arrange(choices, 1120, 590, False, nets=signals)
+            self.assertEqual(layout[j][0], layout[j + 1][0])
+            self.assertEqual(max(q[0] for q in layout), 2)
+            self.assertEqual(sorted(sum(q[0] == p for q in layout) for p in (1, 2)), [2, 3])
+
+    def test_signal_metric_excludes_supplies(self):
+        cfg, sym = schematic(3)
+        cfg["blocks"] = [dict(name=r, refs=[r]) for r in ("D1", "D2", "D3")]
+        plan = sheets.plan(
+            DesignSpec.from_dict(cfg), {f"D{i}": sym for i in range(1, 4)}, mode="pages"
+        )
+        self.assertEqual(len(plan["pages"]), 3)
+        self.assertEqual(plan["pagination"]["signalPageSplits"], 4)
+
+    def test_stacked_cells_remove_last_row_gap(self):
+        choices = [[(410, h, [])] for h in [120, 210, 120, 120, 120]]
+        layout = sheets.arrange(choices, 1120, 590, False)
+        a, b, c, d, e = layout
+        self.assertEqual((a[1], c[2] + c[4], d[2]), (c[1], b[2] + b[4], e[2]))
+        self.assertLess(a[4], b[4])
+        sheets.pagination.verify(layout, 5, 1120, 590)
+
+    def test_frames_align_without_clipping_title(self):
+        layout = sheets.align(
+            [
+                (1, 0, 0, 410, 300, []),
+                (1, 430, 0, 410, 120, []),
+                (1, 430, 140, 410, 120, []),
+                (1, 430, 280, 410, 120, []),
+            ],
+            1120,
+            590,
+        )
+        self.assertEqual(layout[0][2] + layout[0][4], layout[-1][2] + layout[-1][4])
+        for invalid in [
+            [(1, 0, 0, 410, 610, [])],
+            [(1, 0, 0, 400, 120, []), (1, 400, 0, 400, 120, [])],
+        ]:
+            with self.assertRaises(ValueError):
+                sheets.pagination.verify(invalid, len(invalid), 1120, 590)
+        sheets.pagination.verify([(1, 0, 0, 400, 770, [])], 1, 1120, 590)

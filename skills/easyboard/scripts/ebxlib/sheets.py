@@ -1,10 +1,10 @@
 """Plan from the installed EasyBoard symbol geometry, without modifying its files."""
 
-from math import ceil, floor
+from math import ceil, floor, log
 from unicodedata import east_asian_width
 
 from easyboard.design import sch_draw as sch
-from . import zone_style
+from . import pagination, zone_style
 from easyboard.design.sch_layout import SHEETS, rotate_geom
 
 
@@ -505,11 +505,13 @@ def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None, va
             )
         )
     choices = [variants for _, _, variants in sections]
+    nets = pagination.signals(spec, choices)
     if variant:
         # Repack the same complete functional groups. Never change nets or page policy.
-        layout = alternate(choices, W, H, mode == "pages", variant)
+        layout = alternate(choices, W, H, mode == "pages", variant, nets=nets)
     else:
-        layout = arrange(choices, W, H, mode == "pages")
+        layout = arrange(choices, W, H, mode == "pages", nets=nets)
+    pagination.verify(layout, len(sections), W, H)
     pages = []
     for (title, style, _), (idx, x, y, w, h, parts) in zip(sections, layout):
         if idx > len(pages):
@@ -554,6 +556,11 @@ def plan(spec, geom, mode="zones", blocks=None, *, source=None, devices=None, va
         pg["metrics"]["zoneFill"] = round(used / (W * H + max(0, W - 720) * 180), 3)
     summary = dict(
         pageCount=len(pages),
+        signalPageSplits=sum(
+            len(set().union(*(nets[i] for i, t in enumerate(layout) if t[0] == p)))
+            for p in range(1, len(pages) + 1)
+        )
+        - len(set().union(*nets)),
         mode=mode,
         sections=len(sections),
         explicitPages=mode == "pages",
@@ -671,12 +678,12 @@ def pairing(choices, W, H):
     return result
 
 
-def alternate(choices, W, H, separate, variant):
+def alternate(choices, W, H, separate, variant, *, nets=None):
     """Bounded alternatives for a rejected preview, preserving source order and titles."""
     if variant == 1:
         return align(pack(choices, W, H, separate), W, H)
     if variant == 5:
-        return arrange(choices, W, H, separate)
+        return arrange(choices, W, H, separate, nets=nets)
     if variant in (6, 7, 8) and not separate and 2 <= len(choices) <= 9:
         grid = grid_page(choices, W, H, 1, columns_only=variant - 5)
         if grid:
@@ -689,10 +696,10 @@ def alternate(choices, W, H, separate, variant):
     for group in choices:
         closest = min(group, key=lambda v: (abs(v[0] - target), v[1]))
         constrained.append([closest])
-    return arrange(constrained, W, H, separate)
+    return arrange(constrained, W, H, separate, nets=nets)
 
 
-def arrange(choices, W, H, separate):
+def arrange(choices, W, H, separate, *, nets=None):
     layout = pack(choices, W, H, separate)
     if (
         not separate
@@ -708,19 +715,7 @@ def arrange(choices, W, H, separate):
         layout = min(layout, pairing(choices, W, H), key=score)
     if separate:
         return align(layout, W, H)
-    # Rebalance adjacent functional blocks before using a distant hole on another page.
-    if max(v[0] for v in layout) == 2 and 4 <= len(choices) <= 16:
-
-        def imbalance(path):
-            pages = [sum(w * h for i, _, _, w, h, _ in path if i == p) for p in (1, 2)]
-            return (sum(a[0] > b[0] for a, b in zip(path, path[1:])), abs(pages[0] - pages[1]))
-
-        cut = len(choices) // 2
-        for k in sorted({cut, len(choices) - cut}):
-            first, second = pack(choices[:k], W, H, False), pack(choices[k:], W, H, False)
-            if all(i == 1 for i, *_ in first + second):
-                trial = first + [(2, *r) for i, *r in second]
-                layout = min(layout, trial, key=imbalance)
+    layout = pagination.balance(choices, W, H, layout, nets)
     # On a sparse sheet avoid a single, long line of tiny blocks along the top.
     if len(layout) >= 3 and max(item[0] for item in layout) == 1:
         area = sum(w * h for _, _, _, w, h, _ in layout)
@@ -730,7 +725,9 @@ def arrange(choices, W, H, separate):
                 max(ceil((area * 2) ** 0.5 / 10) * 10, max(min(v[0] for v in c) for c in choices)),
             )
             trial = pack(choices, width, H, False)
-            if max(item[0] for item in trial) == 1:
+            if max(item[0] for item in trial) == 1 and trial == sorted(
+                trial, key=lambda q: (q[2], q[1])
+            ):
                 layout = trial
     for p in sorted({q[0] for q in layout}):
         indices = [i for i, q in enumerate(layout) if q[0] == p]
@@ -742,6 +739,41 @@ def arrange(choices, W, H, separate):
             for i, q in zip(indices, grid):
                 layout[i] = q
     return align(layout, W, H)
+
+
+def grid_slots(cells, columns, gap):
+    """Try full rows, or a pair of shorter sections beside one tall section."""
+    n = len(cells)
+    starts = [None]
+    if columns == 2 and n % 2:
+        starts.extend(range(0, n - 2, 2))
+    for stack in starts:
+        slots = []
+        i = y = 0
+        while i < n:
+            if i == stack:
+                h1, h2, h3 = (v[1] for v in cells[i : i + 3])
+                side = 0 if h1 < h2 else 1
+                short, tall = sorted((h1, h2))
+                height = short + gap + h3
+                if not tall <= height <= tall * 1.35:
+                    break
+                slots.extend(
+                    [
+                        (0, y, short if side == 0 else height),
+                        (1, y, short if side == 1 else height),
+                        (side, y + short + gap, h3),
+                    ]
+                )
+                i += 3
+            else:
+                row = cells[i : i + columns]
+                height = max(v[1] for v in row)
+                slots.extend((c, y, height) for c in range(len(row)))
+                i += len(row)
+            y += height + gap
+        else:
+            yield slots, y - gap, (-n) % columns if stack is None else 0
 
 
 def grid_page(choices, W, H, page, *, columns_only=None):
@@ -771,64 +803,100 @@ def grid_page(choices, W, H, page, *, columns_only=None):
             ]
             if any(q is None for q in cells):
                 break
-            heights = [max(v[1] for v in cells[i : i + columns]) for i in range(0, n, columns)]
-            total = sum(heights) + (rows - 1) * gap
-            if total > H:
-                break
-            if any(
-                width - w > max(140, w * 0.55) or heights[i // columns] - h > max(110, h * 0.65)
-                for i, (w, h, _) in enumerate(cells)
-            ):
+            if any(width - w > max(140, w * 0.55) for w, _, _ in cells):
                 continue
-            occupied = width * sum(heights) * columns
-            aspect = (width * columns + gap * (columns - 1)) / total
-            score = abs(aspect - 1.75) * 0.45 + occupied / (W * H) + 0.18 * (rows * columns - n)
-            score += 0.8 * sum(i % columns == 0 for i in repeated)
-            if best is not None and score >= best[0]:
-                continue
-            group = []
-            for i, (w, h, parts) in enumerate(cells):
-                row, col = divmod(i, columns)
-                x = col * (width + gap)
-                y = sum(heights[:row]) + row * gap
-                adjusted = [
-                    (d, X + (width - w) // 20 * 10, Y - (heights[row] - h) // 20 * 10)
-                    for d, X, Y in parts
-                ]
-                group.append((page, x, y, width, heights[row], adjusted))
-            best = (score, group)
+            for slots, total, empty in grid_slots(cells, columns, gap):
+                if total > H or any(
+                    slot[2] - q[1] > max(110, q[1] * 0.65) for slot, q in zip(slots, cells)
+                ):
+                    continue
+                area = width * sum(slot[2] for slot in slots)
+                aspect = (width * columns + gap * (columns - 1)) / total
+                # A repeated bank may run along a row or down one column.
+                turns = sum(
+                    slots[i][0] != slots[i - 1][0] and slots[i][1] != slots[i - 1][1]
+                    for i in repeated
+                )
+                score = (
+                    abs(log(aspect / (W / H))) * 0.55 + area / (W * H) + 0.18 * empty + 0.08 * turns
+                )
+                if best and score >= best[0]:
+                    continue
+                group = []
+                for (col, y, height), (w, h, parts) in zip(slots, cells):
+                    adjusted = spread(parts, width - w, height - h)
+                    group.append((page, col * (width + gap), y, width, height, adjusted))
+                best = score, group
     return best[1] if best else None
 
 
+def spread(items, extra_x, extra_y):
+    """Use surplus frame space between disjoint rows/columns, never stretch local wires."""
+    if not items or not (extra_x or extra_y):
+        return items
+    bounds = [(a + X, -e - Y, c + X, -b - Y) for d, X, Y in items for a, b, c, e in [d.bounds()]]
+
+    def shifts(axis, extra):
+        if not extra:
+            return [0] * len(items)
+        groups = [0] * len(items)
+        end = None
+        count = 0
+        for i in sorted(range(len(items)), key=lambda k: bounds[k][axis]):
+            if end is None or bounds[i][axis] > end:
+                count += 1
+            groups[i] = count
+            hi = bounds[i][axis + 2]
+            end = hi if end is None else max(end, hi)
+        return [10 * round(extra * group / (10 * (count + 1))) for group in groups]
+
+    return [
+        (d, X + sx, Y - sy)
+        for (d, X, Y), sx, sy in zip(items, shifts(0, extra_x), shifts(1, extra_y))
+    ]
+
+
 def align(layout, W, H):
-    """Even out row heights where the frame can grow without shifting any neighbour."""
+    """Align near edges of mixed-size rows and columns without using the title area."""
     result = list(layout)
     for page in sorted({q[0] for q in layout}):
         ids = [i for i, q in enumerate(layout) if q[0] == page]
-        right = max(layout[i][1] + layout[i][3] for i in ids)
-        bottom = max(layout[i][2] + layout[i][4] for i in ids)
-        # Moving down or right is safe only above the drawing title.
+        rights = {layout[i][1] + layout[i][3] for i in ids}
+        bottoms = {layout[i][2] + layout[i][4] for i in ids}
+        right, bottom = max(rights), max(bottoms)
         dx, dy = ((W - right) // 20 * 10, (H - bottom) // 20 * 10) if bottom <= H else (0, 0)
         for i in ids:
             p, x, y, w, h, items = layout[i]
-            peers = [layout[j][4] for j in ids if layout[j][2] == y]
-            target = max((v for v in peers if h <= v <= h + 60), default=h)
-            if any(
-                j != i and hit((x - 10, y - 10, x + w + 10, y + target + 10), (a, b, a + u, b + v))
-                for j in ids
-                for _, a, b, u, v, _ in [layout[j]]
-            ):
-                target = h
-            if y + dy + target > H and x + dx + w > W - 720:
-                target = h
-            result[i] = (
-                p,
-                x + dx,
-                y + dy,
+
+            def safe(u, v):
+                if y + dy + v > H and x + dx + u > W - 720:
+                    return False
+                return not any(
+                    j != i and hit((x - 10, y - 10, x + u + 10, y + v + 10), (a, b, a + c, b + d))
+                    for j in ids
+                    for _, a, b, c, d, _ in [result[j]]
+                )
+
+            target_w = next(
+                (
+                    r - x
+                    for r in sorted(rights, reverse=True)
+                    if w < r - x <= w + min(80, w * 0.25) and safe(r - x, h)
+                ),
                 w,
-                target,
-                [(d, X, Y - (target - h) // 20 * 10) for d, X, Y in items],
             )
+            target_h = next(
+                (
+                    b - y
+                    for b in sorted(bottoms, reverse=True)
+                    if h < b - y <= h + min(120, h * 0.35) and safe(target_w, b - y)
+                ),
+                h,
+            )
+            result[i] = (p, x, y, target_w, target_h, spread(items, target_w - w, target_h - h))
+        for i in ids:
+            p, x, y, w, h, items = result[i]
+            result[i] = (p, x + dx, y + dy, w, h, items)
     return result
 
 

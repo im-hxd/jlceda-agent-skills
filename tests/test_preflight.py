@@ -28,11 +28,6 @@ class Preflight(unittest.TestCase):
         connection = patch.object(
             editor, "connect", side_effect=AssertionError("must stay offline")
         )
-        codes = patch(
-            "ebxlib.overview.page_codes", side_effect=lambda n: [str(12345 + i) for i in range(n)]
-        )
-        codes.start()
-        self.addCleanup(codes.stop)
         self.connection = connection.start()
         self.addCleanup(connection.stop)
 
@@ -42,9 +37,9 @@ class Preflight(unittest.TestCase):
             ebx.run(["preview", str(self.spec), str(self.folder), "--symbols", str(self.cache)]), 0
         )
         result = ebx.read(self.file)
-        for i, item in enumerate(result["pages"]):
-            self.assertEqual(item["code"], "")
-            item["code"] = str(12345 + i)
+        for item in result["pages"]:
+            self.assertNotIn("code", item)
+            self.assertIsNone(item["ok"])
         return result
 
     def write(self, record, path=None):
@@ -135,7 +130,7 @@ class Preflight(unittest.TestCase):
         self.approve(record)
         with self.assertRaisesRegex(ValueError, "退回"):
             self.check()
-        new["pages"][0].update(ok=True, code="12345", notes="D1 至 D4 分组顺序合理")
+        new["pages"][0].update(ok=True, notes="D1 至 D4 分组顺序合理")
         self.write(new, candidate / preflight.REVIEW)
         spec = DesignSpec.load(self.spec)
         gate = preflight.Approval(candidate, self.spec, spec)
@@ -155,14 +150,9 @@ class Preflight(unittest.TestCase):
         self.assertEqual(old["blocks"], new["blocks"])
         self.assertNotEqual(old["pages"][0]["parts"], new["pages"][0]["parts"])
 
-    def test_bad_code_or_uninformative_note(self):
+    def test_uninformative_note(self):
         record = self.preview()
-        self.approve(record)
-        record["pages"][0]["code"] = "89272"
-        self.write(record)
-        with self.assertRaisesRegex(ValueError, "PAGE CODE"):
-            self.check()
-        record["pages"][0].update(code="12345", notes="D1 yes")
+        record["pages"][0].update(ok=True, notes="D1 yes")
         self.write(record)
         with self.assertRaisesRegex(ValueError, "待复核"):
             self.check()

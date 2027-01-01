@@ -155,13 +155,12 @@ class Runtime(unittest.TestCase):
             cfg, sym = schematic()
             cache = self.root / "sym.json"
             ebx.save(cache, dict(name="symbol_geometry", ok=True, output={"C100": sym}))
-            with patch("ebxlib.overview.page_codes", return_value=["12345"]):
-                self.assertEqual(
-                    ebx.run(["preview", str(self.spec), str(folder), "--symbols", str(cache)]), 0
-                )
+            self.assertEqual(
+                ebx.run(["preview", str(self.spec), str(folder), "--symbols", str(cache)]), 0
+            )
             path = folder / "draft-review.json"
             review = ebx.read(path)
-            review["pages"][0].update(ok=True, code="12345", notes="D1 与 D2 同区且间距足够")
+            review["pages"][0].update(ok=True, notes="D1 与 D2 同区且间距足够")
             path.write_text(json.dumps(review), encoding="utf8")
         return str(folder)
 
