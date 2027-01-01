@@ -11,6 +11,6 @@ description: 在嘉立创 EDA 专业版中按已有布局自主规划并绘制�
 
 - 先读[EBX 工单](../easyboard/references/ebx.md#铜层和自主布线)。从 `snapshot` 核对目标板、层序、实铜与障碍。禁区仅有 ID 时另取原生边界。查当前工程有效 DRC，将分类间距写入 `rulesMil`。仅列授权连接，明确平面、间距和保护对象。
 - `easyboard route before.json job.json patch.json` 离线规划。密脚可指定 `waypoints` 引导通道。核对 `outsideJob` 和原生未连。受阻按端点与障碍换策略，顺序可调时可设 `retryBlocked: true`，禁止反复盲跑、放宽 DRC 或删失败项凑全通。不可用脚本绕过 EBX 写铜或回退整板自动布线。
-- 完整工单通过并完成预审后才用 `easyboard ebx apply … --write`。整板附 `--spec spec.json --review-dir 本次构建目录`。只改已有 PCB 且未改原理图才用 `--pcb-only`。写入含重铺，禁止重铺时只规划。重开核对[原有及新增实铜](../easyboard/references/ebx.md#工单与保存后复核)、实际未连、丝印、DRC 和[关键回路](../easyboard/references/physical-review.md)。区分局部任务完成和整板可交付。
+- 完整工单通过并完成预审后才用 `easyboard ebx apply … --write`。整板附 `--spec spec.json --review-dir 本次构建目录`，写铜前[重核网表和原理图 DRC](../easyboard/references/ebx.md#原理图电气核验)，不得用 `--pcb-only` 绕过差异。只改已有 PCB 且未改原理图才用 `--pcb-only`。写入含重铺，禁止重铺时只规划。重开核对[原有及新增实铜](../easyboard/references/ebx.md#工单与保存后复核)、实际未连、丝印、DRC 和[关键回路](../easyboard/references/physical-review.md)。区分局部任务完成和整板可交付。
 
 <!-- Modified for im-hxd/jlceda-agent-skills. See NOTICE.md for upstream credits and changes. -->

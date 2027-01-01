@@ -150,10 +150,16 @@ class Runtime(unittest.TestCase):
         return dict(runDir=str(folder), ids=ids, ok=True)
 
     def run_build(self, *extra):
+        from functools import wraps
+
+        @wraps(pipeline.modify)
+        def modify(*args, **kwargs):
+            return self.modify(*args, **kwargs)
+
         with (
             patch.object(editor, "connect", return_value=self.cli),
             patch.object(cli, "default_project_root", return_value=self.root),
-            patch.object(pipeline, "modify", side_effect=self.modify),
+            patch.object(pipeline, "modify", modify),
             patch("easyboard.digest.digest", return_value="ok"),
         ):
             return ebx_cli.dispatch(["build", str(self.spec), "--runs", str(self.runs), *extra])

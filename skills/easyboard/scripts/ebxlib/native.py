@@ -135,7 +135,7 @@ def verify(a, job, plan):
     return errors
 
 
-def apply(path, board, before, job, plan, output, *, review_pcb=False):
+def apply(path, board, before, job, plan, output, *, review_pcb=False, schematic=None):
     if (
         plan.get("errors")
         or plan.get("remaining")
@@ -152,6 +152,18 @@ def apply(path, board, before, job, plan, output, *, review_pcb=False):
     shutil.copytree(path.parent, output / "backup", symlinks=True)
     with session(path, board) as pair:
         s, meta = pair
+        if schematic is not None:
+            from . import electrical
+
+            spec, named = schematic
+            expected = dict(
+                boardName=board,
+                pcbUuid=before["meta"]["pcbUuid"],
+                projectUuid=before["projectUuid"],
+                schematicUuid=before["schematicUuid"],
+            )
+            electrical.live(s, expected, spec, output, named=named, pcb=before)
+        # Reading a schematic activates its tab. Reopen the PCB and recheck the reviewed pads.
         current = capture(*pair)
         if state(before) != state(current) or fingerprint(propose(current, job)) != fingerprint(
             plan

@@ -8,6 +8,13 @@ for (let i=0; i<20 && !p; i++) {
 if (!p?.uuid || !await eda.dmt_Project.waitForReady(p.uuid,60000)) throw Error('目标工程未就绪');
 const boards = await eda.dmt_Board.getAllBoardsInfo();
 if (!Array.isArray(boards) || boards.some(b=>!b?.name)) throw Error('无法核对板列表');
+if (a.readOnly) {
+  const sheets=await eda.dmt_Schematic.getAllSchematicsInfo();
+  return {projectUuid:p.uuid, sheets:sheets.map(s=>({
+    schematicUuid:s.uuid, pageUuid:s.page?.[0]?.uuid,
+    boardName:boards.find(b=>b.schematic?.uuid===s.uuid)?.name
+  }))};
+}
 if (!a.blank) return {projectUuid:p.uuid,
   documentNames:[...(await eda.dmt_Schematic.getAllSchematicsInfo()),...(await eda.dmt_Pcb.getAllPcbsInfo())].map(d=>d.name),
   boards:boards.map(b=>({

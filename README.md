@@ -178,7 +178,7 @@ easyboard route before.json job.json patch.json --spec spec.json
 
 **旧版命令需要调整。** 整板写入需指定 `--spec` 和 `--review-dir`，把 `runs/example` 换成本次图页验收目录。仅改已有 PCB、未动原理图时，用 `--pcb-only` 替代 `--review-dir runs/example`。更新后请重新取快照。
 
-`apply` 先核对写入范围，整板任务还会复查图页、规格和工程标识。随后备份独立工程目录，再比对实时快照、工单与重算计划。写入为增量操作，重铺可能影响全板。若禁止重铺，只做离线规划。
+`apply` 先核对写入范围，整板任务还会复查图页、规格和工程标识。备份工程后，整板任务会重新读取当前原理图的网表和 DRC，对照规格与 PCB 焊盘。写入前再比对实时快照、工单与重算计划。写入为增量操作，重铺可能影响全板。若禁止重铺，只做离线规划。
 
 ```sh
 easyboard ebx apply "path/to/demo.eprj3" Board1 before.json job.json patch.json archive-01 --spec spec.json --review-dir runs/example --write
@@ -210,7 +210,23 @@ easyboard ebx verify archive-01/saved.json job.json patch.json --spec spec.json
 宿主无法派遣子 Agent 时，按缺失角色分别自查并标注 **待独立评审**。缺少视觉能力时保留 **待视觉复核**。需要独立签核的项目在签核完成前不得放行。
 
 <details>
-<summary>原理图视觉复核与只读网表审查</summary>
+<summary>原理图电气核验、视觉复核与只读网表审查</summary>
+
+### 原理图电气核验
+
+构建时自动读取嘉立创原生网表和 [DRC 明细](https://prodocs.lceda.cn/cn/api/reference/pro-api.sch_drc.check_1.html)。如果手工改过连线，想单独复查现有工程与规格是否一致，可在工程外执行下面的命令。检查不会重画原理图，也不要求已经有 PCB。
+
+```sh
+easyboard ebx check spec.json check-01
+# 有同版构建计划时，额外核对图中命名的信号
+easyboard ebx check spec.json check-02 --plan runs/example/ebx-plan.json
+```
+
+查看新目录里的 `netlist.enet` 和 `ebx-electrical.json`。先看 `blockers`，再看 `drc.status` 与 `details`。引脚漏接、网络合并或拆分、同脚号连接状态冲突、料号不符、原理图 DRC 错误或结果不明都会阻止后续 PCB 操作。只有警告时允许继续，交付前须逐项核实。`netlist.connectivityOnly` 列出只核连通性、未核网名的网络。
+
+独立检查只覆盖原理图和规格。整板 `apply` 还要检查 PCB 的位号、料号、焊盘编号和实际接网。仅改既有 PCB 的 `--pcb-only` 不验收原理图，不能用于绕过整板检查。电路功能和选型合理性仍由独立评审确认。
+
+### 原理图图面复核
 
 在构建运行目录中，按 `ebx-visual.json` 打开每页 PNG。先看图框与阅读顺序，再放大检查标题、备注、位号、密脚和网络标签。在每页 `notes` 记录该页的具体观察。多页图在首条 `pagination` 说明合并评估和保留分页的原因。确认可读才设 `ok=true`。图像变更后重新复核。
 
@@ -338,7 +354,7 @@ if ($LASTEXITCODE -eq 0) {
 
 ### 开发与回归测试
 
-在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[工程绑定、后台连接与原生导图](tests/test_runtime.py)、[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
+在仓库根目录，用安装了 EasyBoard 的解释器执行 `python -m unittest discover -s tests`。离线用例覆盖[电气核验与写铜拦截](tests/test_electrical.py)、[工程绑定、后台连接与原生导图](tests/test_runtime.py)、[密脚排版、视觉记录和引导布线](tests/test_flexible.py)、[排版与仿真](tests/test_compact.py)、[原理图样式](tests/test_zone_style.py)、[四层板与布线预算](tests/test_four_layer.py)、[写入验收](tests/test_delivery.py)和[启动器恢复](tests/test_ebx_gate.py)。编辑器中的实际渲染和实铜仍需用目标工程核实。
 
 ## 致谢与许可
 

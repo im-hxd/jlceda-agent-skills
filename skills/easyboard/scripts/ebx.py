@@ -12,7 +12,7 @@ from contextlib import contextmanager, redirect_stdout
 from functools import wraps
 from pathlib import Path
 
-from ebxlib import layers, native, router
+from ebxlib import layers, native, router, electrical
 
 
 def read(file):
@@ -107,6 +107,11 @@ def upstream():
 
     if (
         not hasattr(pipeline, "plan_drawing")
+        or not hasattr(pipeline, "run_electrical")
+        or any(
+            "run_electrical" not in inspect.unwrap(fn).__code__.co_names
+            for fn in (pipeline.build, pipeline.modify)
+        )
         or not {"spec", "geom", "mode", "blocks"}
         <= set(inspect.signature(pipeline.plan_drawing).parameters)
         or any(
@@ -201,10 +206,12 @@ def routing_disabled():
             raise
 
     original = pipeline.build, pipeline.modify
+    run_electrical = pipeline.run_electrical
     planners = pipeline.plan_pcb, pcb_place.plan_pcb
     models = sim.build_model, sim.simulate
     try:
         Session.invoke = diagnostic
+        pipeline.run_electrical = electrical.guarded(run_electrical)
         pipeline.run_sim = partial(simulation.run_sim, run_sim)
         pipeline.build, pipeline.modify = map(require_off, original)
         pipeline.plan_pcb, pcb_place.plan_pcb = (partial(placement.compact, fn) for fn in planners)
@@ -216,6 +223,7 @@ def routing_disabled():
         sim.build_model, sim.simulate = models
         pipeline.plan_pcb, pcb_place.plan_pcb = planners
         pipeline.build, pipeline.modify = original
+        pipeline.run_electrical = run_electrical
 
 
 def visual_template(plan, files):
@@ -269,6 +277,7 @@ def reviewed_run(directory, snapshot, spec_path, board):
     issues = review(plan, read(root / "ebx-visual.json"))
     if issues:
         raise ValueError(" / ".join(issues))
+    return electrical.plan_names(plan)
 
 
 def styled_zones(invoke, session, payload, pages):
@@ -405,6 +414,7 @@ def run(argv):
         "doctor": "",
         "ready": "",
         "target": "spec",
+        "check": "spec directory",
         "export": "project board directory",
         "audit-images": "directory",
         "text": "project output",
@@ -423,8 +433,10 @@ def run(argv):
             p.add_argument(arg)
         if cmd in ("stack", "route", "verify", "apply"):
             p.add_argument("--spec", help="绑定同版 spec.json 中的板厂叠层与铜层数")
-        if cmd == "target":
+        if cmd in ("target", "check"):
             p.add_argument("--runs", default="runs")
+        if cmd == "check":
+            p.add_argument("--plan", help="同版 ebx-plan.json，核对图中命名信号")
         if cmd == "recover":
             p.add_argument("--show", action="store_true")
         if cmd == "plan":
@@ -459,6 +471,13 @@ def run(argv):
 
         client = editor.connect()
         print("EDA 已连接", client.executable, client.run(["mode", "query"]))
+    elif a.cmd == "check":
+        plan = read(a.plan) if a.plan else None
+        if plan is not None and plan.get("schematicKey") != schematic_key(read(a.spec)):
+            raise ValueError("规格与排版计划不一致")
+        electrical.check(
+            Path(a.spec).resolve(strict=True), Path(a.runs), Path(a.directory).resolve(), plan
+        )
     elif a.cmd == "target":
         from easyboard import cli as upstream_cli
         from ebxlib import projects, editor
@@ -565,7 +584,7 @@ def run(argv):
             problems = native.verify(snap, job, read(a.patch))
         else:
             if a.review_dir:
-                reviewed_run(a.review_dir, snap, a.spec, a.board)
+                named = reviewed_run(a.review_dir, snap, a.spec, a.board)
             else:
                 print("[EBX] 仅 PCB 范围，未验收原理图。", file=sys.stderr)
             problems = native.apply(
@@ -576,6 +595,7 @@ def run(argv):
                 read(a.patch),
                 Path(a.archive).resolve(),
                 review_pcb=True,
+                schematic=(spec, named) if a.review_dir else None,
             )
     for q in problems:
         print(q, file=sys.stderr)
@@ -592,6 +612,7 @@ if __name__ == "__main__":
                 "doctor",
                 "ready",
                 "target",
+                "check",
                 "export",
                 "plan",
                 "build",
